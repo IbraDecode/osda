@@ -4,12 +4,12 @@ plugins {
 }
 
 android {
-    namespace = "id.osda.lab.osda_lab"
+    namespace = "id.osda.lab.osdalab"
 
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "id.osda.lab.osda_lab"
+        applicationId = "id.osda.lab.osdalab"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

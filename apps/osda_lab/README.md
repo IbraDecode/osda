@@ -140,7 +140,23 @@ Pada API 31+ aplikasi meminta `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `BLUETOOTH_
 
 ## 4. Diagnosa force close di perangkat
 
-**Status: penyebab crash BELUM diketahui.** Owner melaporkan APK sebelumnya berhasil dipasang di OPPO A60 (Android 14), tetapi aplikasi **force close saat dibuka**. Logcat belum tersedia. Build diagnostik ini hanya membuat penyebabnya terlihat; **tidak ada klaim crash sudah teratasi**.
+**Status: akar masalah ditemukan, perbaikan sudah dibangun tetapi belum dicoba di HP.**
+
+Owner melaporkan APK OSDA LAB berhasil dipasang di OPPO A60 (Android 14), tetapi langsung force close sebelum UI muncul. Eksperimen pembanding menunjukkan:
+
+| APK uji | Hasil di HP |
+| --- | --- |
+| `osda-minimal` (tanpa dependency) | **Berjalan** |
+| `osda-lab-sdk34` (targetSdk 34) | Force close |
+| `osda-gms-only` (GMS ada, kode Nearby tidak dipanggil) | Force close |
+| `osda-lab-appdiag` (aplikasi penuh + handler di level Application) | Force close |
+| `osda-no-gms` (tanpa dependency GMS) | Force close |
+| minimal + izin OSDA | Berjalan |
+| minimal + package `id.osda.lab.osda_lab` | Berjalan |
+
+Karena minimal + izin + package semuanya berjalan, masalah bukan di perangkat, izin, target SDK, maupun dependency GMS. Pemeriksaan APK menunjukkan manifest mendeklarasikan `id.osda.lab.osda_lab.MainActivity` (dengan underscore), sedangkan kelas Kotlin sebenarnya berada di `id.osda.lab.osdalab.MainActivity` (tanpa underscore). Android tidak menemukan Activity sehingga aplikasi ditutup sebelum `MainActivity` dibuat — itulah sebabnya handler crash di dalam Activity tidak pernah muncul.
+
+**Perbaikan:** `namespace` dan `applicationId` di `app/build.gradle.kts` disamakan dengan paket kode menjadi `id.osda.lab.osdalab`. Manifest dan DEX kini cocok. APK perbaikan: rilis `osda-lab-fix-1`. **Belum ada klaim bahwa crash sudah teratasi di HP** sampai owner mencobanya.
 
 Yang ditambahkan di `MainActivity.kt`:
 
@@ -155,7 +171,7 @@ Yang ditambahkan di `MainActivity.kt`:
 1. Pasang APK diagnostik ini, timpa APK sebelumnya (`adb install -r` bila HP tersambung, atau pasang manual dari file APK yang dikirim).
 2. Buka aplikasi. Jika force close terjadi lagi, **buka aplikasi sekali lagi**.
 3. Akan muncul layar **LAPORAN FORCE CLOSE OSDA LAB** berisi seluruh isi `crash.txt`.
-4. Tekan **Salin laporan**, lalu tempel/kirimkan ke developer melalui chat. File juga berada di `Android/data/id.osda.lab.osda_lab/files/crash.txt` pada penyimpanan internal aplikasi (path tampilan dapat berbeda antar HP).
+4. Tekan **Salin laporan**, lalu tempel/kirimkan ke developer melalui chat. File juga berada di `Android/data/id.osda.lab.osdalab/files/crash.txt` pada penyimpanan internal aplikasi (path tampilan dapat berbeda antar HP). Catatan: path ini berlaku untuk package lama `id.osda.lab.osda_lab`; pada build perbaikan package-nya `id.osda.lab.osdalab`.
 5. Tekan **Hapus dan lanjut** untuk melanjutkan ke aplikasi. File akan dibuat ulang bila crash berikutnya terjadi.
 6. Alternatif bila HP tersambung ke mesin ini:
 
