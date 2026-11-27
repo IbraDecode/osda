@@ -75,7 +75,18 @@ export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 Hasil build unit test: `app/build/reports/tests/testDebugUnitTest/index.html`.
 APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
 
-Konfigurasi `gradle.properties` sengaja memakai heap Gradle 512m, `workers.max=1`, `daemon=false`, `parallel=false`, dan kompilator Kotlin in-process karena mesin hanya 2 GB RAM. `local.properties` berisi `sdk.dir=/opt/android-sdk` dan bersifat lokal mesin (di-`.gitignore`).
+Konfigurasi `gradle.properties` di repository memakai `workers.max=1`, `daemon=false`, `parallel=false`, dan kompilator Kotlin in-process. **Batas memori sengaja tidak ditaruh di sini**, karena CI runner memiliki RAM jauh lebih besar; `MaxMetaspaceSize` kecil pernah menyebabkan `OutOfMemoryError: Metaspace` di GitHub Actions. `local.properties` berisi `sdk.dir=/opt/android-sdk` dan bersifat lokal mesin (di-`.gitignore`).
+
+### Mesin 2 GB RAM
+
+Pada mesin pengembangan ini (2 GB RAM, swap tidak diizinkan), batas memori diletakkan di file pengguna Gradle **di luar repository**:
+
+```bash
+# /root/.gradle/gradle.properties
+org.gradle.jvmargs=-Xmx512m -XX:MaxMetaspaceSize=512m
+```
+
+File itu tidak ikut ter-commit, sehingga CI memakai pengaturan default yang sesuai untuk runner. Jangan menyalin batas memori ini ke `android/gradle.properties`.
 
 ### Verifikasi yang benar-benar dijalankan (2026-11-27)
 
