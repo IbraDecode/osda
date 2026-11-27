@@ -15,6 +15,15 @@ Semua perubahan signifikan dicatat di sini. Format mengikuti prinsip *Keep a Cha
 - Workflow CI dasar untuk validasi dokumentasi dan struktur repository.
 - Template issue, pull request, dan pelaporan keamanan.
 
+### Ditambahkan (POC-02/03/04 — kode, belum diuji perangkat)
+
+- Aplikasi native Android `apps/osda_lab` dengan Gradle Kotlin DSL murni (AGP 9.3.1, Kotlin 2.4.20, Nearby Connections 19.5.1).
+- `OsdaTransport` sebagai antarmuka vendor-agnostic dan `NearbyTransport` sebagai adapter.
+- `OsdaEnvelope` — kodek OSP v1 sementara, murni Kotlin/JVM, dengan validasi dan deduplikasi.
+- `MainActivity` laboratorium untuk advertising, discovery, koneksi, dan pengiriman pesan uji.
+- 7 unit test JVM untuk kodek; verifikasi independen: `BUILD SUCCESSFUL`, 7/7 lulus, APK debug 2,8 MB.
+- Workflow `.github/workflows/android-lab.yml` untuk unit test dan build APK di CI (tanpa uji perangkat).
+
 ### Dieksekusi (POC-01, sebagian)
 
 - Paket dasar AlmaLinux 9.7 dipasang lewat `dnf`; `curl-minimal` dipertahankan dan paket `android-tools` dihapus untuk menghindari dua binary ADB.

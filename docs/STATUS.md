@@ -25,10 +25,10 @@
 | AI team | **Defined** | [AI_TEAM.md](AI_TEAM.md) | 10 agen + Project Owner; aturan kolaborasi disepakati |
 | POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md), [POC-01-REPORT.md](POC-01-REPORT.md) | POC-01..10; POC-01 **sebagian** — build APK lulus, perangkat belum |
 | Source strategy | **Implemented (partial)** | [ADR-0013](adr/0013-source-strategy.md), `README.md` | `IbraDecode/osda` publik (open core) dan `IbraDecode/osda-app` privat sudah dibuat |
-| Actual implementation | **Smoke test only** | [POC-01-REPORT.md](POC-01-REPORT.md) | APK smoke test berhasil dibangun; aplikasi OSDA belum ada |
+| Actual implementation | **POC code ready** | [OSDA LAB](../apps/osda_lab/README.md) | Kode discovery/koneksi/transfer (POC-02/03/04) ada; 7 unit test JVM lulus; APK lab 2,8 MB |
 | Hardware validation | **Pending** | — | OPPO A60 belum tersambung via ADB; iPhone belum tersedia |
 
-Ringkasan: dokumentasi, keputusan, dan toolchain sudah ada; **bukti teknis baru sebatas build APK smoke test**. Belum ada bukti komunikasi antarperangkat.
+Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti teknis baru sebatas build + unit test JVM**. Belum ada bukti komunikasi antarperangkat.
 
 ---
 
@@ -52,6 +52,8 @@ Ringkasan: dokumentasi, keputusan, dan toolchain sudah ada; **bukti teknis baru 
 | Validasi dokumen lokal | `bash tools/scripts/check-docs.sh` lolos — **bukan** bukti build atau tes perangkat |
 | GitHub Actions | Workflow `docs-check.yml` **berhasil** pada commit `eecc11a` dan `6f83ba0` (validasi struktur & tautan, bukan build) |
 | POC-01 | **Sebagian** — toolchain & build APK lulus; `adb devices` masih kosong |
+| POC-02/03/04 | **Kode siap, belum diuji** — 7 unit test JVM lulus, APK lab 2,8 MB |
+| QA independen | `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` → `BUILD SUCCESSFUL`, 7/7 test |
 | Memori mesin | 2,0 GB RAM, swap tidak diizinkan; build memakai heap Gradle 512 MB |
 | Prosedur instalasi | [`setup-env-almalinux.sh`](../tools/scripts/setup-env-almalinux.sh) |
 

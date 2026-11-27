@@ -32,6 +32,7 @@ FILE_WAJIJ=(
   docs/STATUS.md
   docs/RESEARCH_DOSSIER.md
   docs/adr/README.md
+  apps/osda_lab/README.md
   specifications/protocol/v1-envelope.md
   specifications/transport/README.md
   specifications/audio/README.md

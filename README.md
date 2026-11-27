@@ -107,6 +107,8 @@ Lihat [docs/POC_PLAN.md](docs/POC_PLAN.md) untuk kriteria lulus setiap POC, [doc
 
 **Hasil POC-01 sejauh ini:** toolchain Flutter 3.50.1 + JDK 17 + Android SDK 36 terpasang di AlmaLinux 9.7 dan APK debug smoke test berhasil dibangun. OPPO A60 belum tersambung via ADB, jadi pemasangan dan pengujian perangkat **belum** dilakukan.
 
+**Kode POC-02/03/04 sudah tersedia** di [`apps/osda_lab`](apps/osda_lab/README.md): adapter Nearby Connections di balik antarmuka transport OSDA, kodek OSP v1 sementara, UI laboratorium, dan 7 unit test JVM yang lulus. Kode ini **belum diuji di HP** — status discovery, koneksi, dan transfer masih belum tervalidasi.
+
 ---
 
 ## Struktur repository
