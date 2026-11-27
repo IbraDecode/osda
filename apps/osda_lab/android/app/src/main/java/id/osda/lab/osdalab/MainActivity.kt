@@ -2,29 +2,48 @@ package id.osda.lab.osdalab
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.nio.charset.StandardCharsets.UTF_8
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
+import kotlin.system.exitProcess
 
 /**
  * UI laboratorium untuk POC-02/03/04.
  *
  * Activity ini sengaja tipis: semua logika transport ada di [NearbyTransport]
  * dan kontrak [OsdaTransport]. Tidak memakai AppCompat / AndroidX.
+ *
+ * Versi diagnostik: force close ditulis ke crash.txt dan ditampilkan pada
+ * peluncuran berikutnya. Ini BUKAN perbaikan crash — penyebabnya masih
+ * belum diketahui sampai laporan dari perangkat diterima.
  */
 class MainActivity : Activity() {
 
     companion object {
+        private const val TAG_CRASH = "OSDA_CRASH"
+        private const val NAMA_FILE_CRASH = "crash.txt"
         private const val KODE_IZIN = 42
         private const val PREFS = "osda_lab_prefs"
         private const val KUNCI_ID = "device_id"
@@ -32,10 +51,70 @@ class MainActivity : Activity() {
         const val WRAP_CONTENT = ViewGroup.LayoutParams.WRAP_CONTENT
     }
 
-    private lateinit var transport: NearbyTransport
-    private lateinit var logContainer: LinearLayout
-    private lateinit var logScroll: ScrollView
-    private lateinit var editPesan: EditText
+    /**
+     * Menulis laporan ke external files dir, lalu tetap meneruskan exception
+     * ke handler bawaan supaya perilaku crash standar tidak diubah diam-diam.
+     */
+    private class PenulisLaporanCrash(
+        private val konteks: Context,
+        private val handlerSebelumnya: Thread.UncaughtExceptionHandler?
+    ) : Thread.UncaughtExceptionHandler {
+
+        override fun uncaughtException(thread: Thread, error: Throwable) {
+            try {
+                val jejak = StringWriter().use { writer ->
+                    error.printStackTrace(PrintWriter(writer))
+                    writer.toString()
+                }
+                val isi = buildString {
+                    append("OSDA LAB — LAPORAN FORCE CLOSE\n")
+                    append("Waktu: ")
+                    append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date()))
+                    append('\n')
+                    append("Versi Android: ").append(Build.VERSION.RELEASE)
+                    append(" (API ").append(Build.VERSION.SDK_INT).append(")\n")
+                    append("Model perangkat: ").append(Build.MODEL).append('\n')
+                    append("Package name: ").append(konteks.packageName).append('\n')
+                    append("Thread: ").append(thread.name).append("\n\n")
+                    append("Stack trace lengkap:\n").append(jejak)
+                }
+
+                // Logcat juga diisi agar bisa diambil lewat adb logcat -d.
+                Log.e(TAG_CRASH, isi, error)
+
+                val direktori = konteks.getExternalFilesDir(null)
+                if (direktori == null) {
+                    Log.e(TAG_CRASH, "getExternalFilesDir(null) bernilai null; crash.txt tidak ditulis")
+                } else {
+                    val berkas = File(direktori, NAMA_FILE_CRASH)
+                    berkas.parentFile?.mkdirs()
+                    berkas.writeText(isi, UTF_8)
+                }
+            } catch (e: Throwable) {
+                Log.e(TAG_CRASH, "Gagal menulis laporan crash", e)
+            } finally {
+                val bawaan = handlerSebelumnya
+                if (bawaan != null) {
+                    bawaan.uncaughtException(thread, error)
+                } else {
+                    // Tidak ada handler bawaan: hentikan proses agar tidak berulang.
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                    exitProcess(1)
+                }
+            }
+        }
+    }
+
+    // Nullable sengaja dipakai: inisialisasi bisa gagal dan Activity tidak boleh mati.
+    private var transport: OsdaTransport? = null
+    private var logContainer: LinearLayout? = null
+    private var logScroll: ScrollView? = null
+    private var editPesan: EditText? = null
+    private var tombolAdvertise: Button? = null
+    private var tombolDiscovery: Button? = null
+    private var tombolHentikan: Button? = null
+    private var tombolKirim: Button? = null
+    private var statusTransport: TextView? = null
 
     private val peerTerhubung = mutableSetOf<String>()
     private val tombolPeer = mutableMapOf<String, Button>()
@@ -45,66 +124,24 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val idPerangkat = idPerangkatLokal()
-        setContentView(bangunTampilan(idPerangkat))
+        // Dipasang segera setelah super.onCreate agar kegagalan berikutnya tercatat.
+        val bawaan = Thread.getDefaultUncaughtExceptionHandler()
+        if (bawaan !is PenulisLaporanCrash) {
+            Thread.setDefaultUncaughtExceptionHandler(PenulisLaporanCrash(applicationContext, bawaan))
+        }
 
-        transport = NearbyTransport(this, idPerangkat)
-        transport.setListener(object : OsdaTransport.Listener {
-            override fun onPeerFound(peer: PeerInfo) {
-                runOnUiThread {
-                    val versi = if (peer.protocolVersion == 0) {
-                        "belum dinegosiasi"
-                    } else {
-                        "v${peer.protocolVersion}"
-                    }
-                    tambahLog(
-                        "Peer ditemukan: ${peer.displayName} [${peer.endpointId}] " +
-                            "platform=${peer.platform} protokol=$versi"
-                    )
-                    tambahTombolHubungkan(peer)
-                }
-            }
-
-            override fun onConnectionState(peerId: String, state: ConnectionState) {
-                runOnUiThread {
-                    if (state == ConnectionState.CONNECTED) {
-                        peerTerhubung.add(peerId)
-                        peerTerakhir = peerId
-                    } else if (state == ConnectionState.DISCONNECTED) {
-                        peerTerhubung.remove(peerId)
-                    }
-                    tambahLog("Status koneksi $peerId → $state")
-                }
-            }
-
-            override fun onPacket(peerId: String, packet: ByteArray) {
-                runOnUiThread {
-                    try {
-                        val envelope = OsdaEnvelope.decode(packet)
-                        val isi = if (envelope.type == OsdaMessageType.MESSAGE) {
-                            String(envelope.payload, UTF_8)
-                        } else {
-                            "(tipe ${envelope.type}, ${envelope.payload.size} byte)"
-                        }
-                        tambahLog("Pesan dari ${envelope.senderId} lewat $peerId: $isi")
-                    } catch (e: IllegalArgumentException) {
-                        tambahLog("Paket tidak terbaca dari $peerId: ${e.message}")
-                    }
-                }
-            }
-
-            override fun onStatus(message: String) {
-                runOnUiThread { tambahLog(message) }
-            }
-        })
-
-        tambahLog("Status perangkat: BELUM DIUJI DI PERANGKAT.")
-        tambahLog("Jalankan advertising di satu HP dan discovery di HP lain.")
-        tambahLog("POC ini BELUM terenkripsi dan memakai format OSP sementara.")
+        val direktori = applicationContext.getExternalFilesDir(null)
+        val berkasCrash = if (direktori != null) File(direktori, NAMA_FILE_CRASH) else null
+        if (berkasCrash?.exists() == true) {
+            tampilkanLaporanCrash(berkasCrash) { mulaiAplikasi() }
+        } else {
+            mulaiAplikasi()
+        }
     }
 
     override fun onDestroy() {
-        transport.stop()
+        transport?.stop()
+        transport = null
         super.onDestroy()
     }
 
@@ -119,6 +156,171 @@ class MainActivity : Activity() {
             "${permissions[index]}=${if (grantResults.getOrNull(index) == PackageManager.PERMISSION_GRANTED) "diberikan" else "ditolak"}"
         }
         tambahLog("Hasil izin: $hasil")
+    }
+
+    /** Inisialisasi normal, dipanggil setelah laporan crash dibaca/dihapus. */
+    private fun mulaiAplikasi() {
+        val idPerangkat = idPerangkatLokal()
+        setContentView(bangunTampilan(idPerangkat))
+
+        tambahLog("Status perangkat: BELUM DIUJI DI PERANGKAT.")
+        tambahLog("Jalankan advertising di satu HP dan discovery di HP lain.")
+        tambahLog("POC ini BELUM terenkripsi dan memakai format OSP sementara.")
+
+        try {
+            val layanan = GoogleApiAvailability.getInstance()
+            val hasil = layanan.isGooglePlayServicesAvailable(this)
+            if (hasil != ConnectionResult.SUCCESS) {
+                val keterangan = layanan.getErrorString(hasil)
+                val pesan =
+                    "Google Play Services tidak tersedia — Nearby Connections belum bisa dipakai " +
+                        "(kode $hasil: $keterangan)"
+                tampilkanKesalahan(pesan)
+                nonaktifkanTombolTransport()
+                return
+            }
+
+            val adapter = NearbyTransport(this, idPerangkat)
+            transport = adapter
+            adapter.setListener(object : OsdaTransport.Listener {
+                override fun onPeerFound(peer: PeerInfo) {
+                    runOnUiThread {
+                        val versi = if (peer.protocolVersion == 0) {
+                            "belum dinegosiasi"
+                        } else {
+                            "v${peer.protocolVersion}"
+                        }
+                        tambahLog(
+                            "Peer ditemukan: ${peer.displayName} [${peer.endpointId}] " +
+                                "platform=${peer.platform} protokol=$versi"
+                        )
+                        tambahTombolHubungkan(peer)
+                    }
+                }
+
+                override fun onConnectionState(peerId: String, state: ConnectionState) {
+                    runOnUiThread {
+                        if (state == ConnectionState.CONNECTED) {
+                            peerTerhubung.add(peerId)
+                            peerTerakhir = peerId
+                        } else if (state == ConnectionState.DISCONNECTED) {
+                            peerTerhubung.remove(peerId)
+                        }
+                        tambahLog("Status koneksi $peerId → $state")
+                    }
+                }
+
+                override fun onPacket(peerId: String, packet: ByteArray) {
+                    runOnUiThread {
+                        try {
+                            val envelope = OsdaEnvelope.decode(packet)
+                            val isi = if (envelope.type == OsdaMessageType.MESSAGE) {
+                                String(envelope.payload, UTF_8)
+                            } else {
+                                "(tipe ${envelope.type}, ${envelope.payload.size} byte)"
+                            }
+                            tambahLog("Pesan dari ${envelope.senderId} lewat $peerId: $isi")
+                        } catch (e: IllegalArgumentException) {
+                            tambahLog("Paket tidak terbaca dari $peerId: ${e.message}")
+                        }
+                    }
+                }
+
+                override fun onStatus(message: String) {
+                    runOnUiThread { tambahLog(message) }
+                }
+            })
+            statusTransport?.text = "Nearby Connections tersedia; belum divalidasi di perangkat."
+        } catch (e: Throwable) {
+            // Termasuk NoClassDefFoundError/ExceptionInInitializerError dari Play Services.
+            val pesan = "Gagal menginisialisasi NearbyTransport: ${e.javaClass.simpleName}: ${e.message}"
+            tampilkanKesalahan(pesan)
+            nonaktifkanTombolTransport()
+        }
+    }
+
+    private fun tampilkanKesalahan(pesan: String) {
+        statusTransport?.text = pesan
+        statusTransport?.setTextColor(Color.parseColor("#B00020"))
+        tambahLog(pesan)
+    }
+
+    /** Layar laporan crash: seluruh isi crash.txt bisa di-scroll dan disalin. */
+    private fun tampilkanLaporanCrash(berkas: File, lanjut: () -> Unit) {
+        val isi = try {
+            berkas.readText(UTF_8)
+        } catch (e: Exception) {
+            "Gagal membaca crash.txt: ${e.javaClass.simpleName}: ${e.message}"
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 24, 28, 24)
+        }
+        root.addView(
+            TextView(this).apply {
+                text = "LAPORAN FORCE CLOSE OSDA LAB"
+                textSize = 20f
+            },
+            parameterWrap()
+        )
+        root.addView(
+            TextView(this).apply {
+                text = "Aplikasi sebelumnya berhenti sendiri. Penyebabnya belum diketahui. " +
+                    "Silakan salin laporan di bawah dan kirimkan ke developer."
+                textSize = 14f
+            },
+            parameterWrap()
+        )
+
+        val isiLaporan = TextView(this).apply {
+            text = isi
+            textSize = 12f
+            setTextIsSelectable(true)
+        }
+        val scrollLaporan = ScrollView(this).apply {
+            addView(isiLaporan, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        root.addView(scrollLaporan, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        val barisTombol = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        barisTombol.addView(
+            Button(this).apply {
+                text = "Salin laporan"
+                isAllCaps = false
+                setOnClickListener {
+                    try {
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Laporan crash OSDA LAB", isi))
+                        Toast.makeText(this@MainActivity, "Laporan disalin ke clipboard", Toast.LENGTH_SHORT).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Gagal menyalin: ${e.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+        barisTombol.addView(
+            Button(this).apply {
+                text = "Hapus dan lanjut"
+                isAllCaps = false
+                setOnClickListener {
+                    try {
+                        berkas.delete()
+                    } catch (e: Exception) {
+                        Log.e(TAG_CRASH, "Gagal menghapus crash.txt", e)
+                    }
+                    lanjut()
+                }
+            },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+        root.addView(barisTombol, parameterWrap())
+        setContentView(root)
     }
 
     private fun bangunTampilan(idPerangkat: String): LinearLayout {
@@ -152,10 +354,16 @@ class MainActivity : Activity() {
             parameterWrap()
         )
 
+        statusTransport = TextView(this).apply {
+            text = "Memeriksa Google Play Services..."
+            textSize = 14f
+        }
+        root.addView(statusTransport, parameterWrap())
+
         val barisTombol = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        val tombolAdvertise = Button(this).apply {
+        tombolAdvertise = Button(this).apply {
             text = "Mulai Advertising"
             isAllCaps = false
             setOnClickListener {
@@ -163,10 +371,10 @@ class MainActivity : Activity() {
                     mintaIzin()
                     return@setOnClickListener
                 }
-                transport.advertise()
+                denganTransport { it.advertise() }
             }
         }
-        val tombolDiscovery = Button(this).apply {
+        tombolDiscovery = Button(this).apply {
             text = "Mulai Discovery"
             isAllCaps = false
             setOnClickListener {
@@ -174,17 +382,18 @@ class MainActivity : Activity() {
                     mintaIzin()
                     return@setOnClickListener
                 }
-                transport.discover()
+                denganTransport { it.discover() }
             }
         }
-        val tombolHentikan = Button(this).apply {
+        tombolHentikan = Button(this).apply {
             text = "Hentikan"
             isAllCaps = false
             setOnClickListener {
-                transport.stop()
+                denganTransport { it.stop() }
                 peerTerhubung.clear()
                 peerTerakhir = null
-                tombolPeer.values.forEach { logContainer.removeView(it) }
+                val container = logContainer
+                tombolPeer.values.forEach { container?.removeView(it) }
                 tombolPeer.clear()
             }
         }
@@ -199,14 +408,12 @@ class MainActivity : Activity() {
         }
         root.addView(editPesan, parameterWrap())
 
-        root.addView(
-            Button(this).apply {
-                text = "Kirim"
-                isAllCaps = false
-                setOnClickListener { kirimPesanUji() }
-            },
-            parameterWrap()
-        )
+        tombolKirim = Button(this).apply {
+            text = "Kirim"
+            isAllCaps = false
+            setOnClickListener { kirimPesanUji() }
+        }
+        root.addView(tombolKirim, parameterWrap())
 
         logContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         logScroll = ScrollView(this).apply {
@@ -217,10 +424,32 @@ class MainActivity : Activity() {
         return root
     }
 
+    private fun denganTransport(aksi: (OsdaTransport) -> Unit) {
+        val aktif = transport
+        if (aktif == null) {
+            tambahLog("Transport Nearby belum siap. Periksa pesan kesalahan di layar.")
+        } else {
+            aksi(aktif)
+        }
+    }
+
+    private fun nonaktifkanTombolTransport() {
+        tombolAdvertise?.isEnabled = false
+        tombolDiscovery?.isEnabled = false
+        tombolHentikan?.isEnabled = false
+        tombolKirim?.isEnabled = false
+        editPesan?.isEnabled = false
+    }
+
     private fun kirimPesanUji() {
-        val teks = editPesan.text.toString()
+        val teks = editPesan?.text?.toString().orEmpty()
         if (teks.isBlank()) {
             tambahLog("Isi pesan uji terlebih dahulu.")
+            return
+        }
+        val aktif = transport
+        if (aktif == null) {
+            tambahLog("Transport Nearby belum siap; pesan tidak dikirim.")
             return
         }
         val target = peerTerhubung.firstOrNull { it == peerTerakhir } ?: peerTerhubung.firstOrNull()
@@ -230,42 +459,45 @@ class MainActivity : Activity() {
         }
         val paket = OsdaEnvelope(
             type = OsdaMessageType.MESSAGE,
-            senderId = transport.localDeviceId,
+            senderId = aktif.localDeviceId,
             payload = teks.toByteArray(UTF_8),
             sequenceNumber = urutanPesan++,
             hopLimit = 0
         ).encode()
-        transport.send(target, paket)
+        aktif.send(target, paket)
         tambahLog("Mengirim ke $target: $teks")
     }
 
     private fun tambahTombolHubungkan(peer: PeerInfo) {
+        val container = logContainer ?: return
         val teks = "Hubungkan ke ${peer.displayName}"
         val tombol = tombolPeer[peer.endpointId]
         if (tombol == null) {
             val tombolBaru = Button(this).apply {
                 text = teks
                 isAllCaps = false
-                setOnClickListener { transport.connect(peer.endpointId) }
+                setOnClickListener { denganTransport { it.connect(peer.endpointId) } }
             }
             tombolPeer[peer.endpointId] = tombolBaru
-            logContainer.addView(tombolBaru, parameterWrap())
+            container.addView(tombolBaru, parameterWrap())
         } else {
             tombol.text = teks
         }
     }
 
     private fun tambahLog(teks: String) {
+        val container = logContainer ?: return
+        val scroll = logScroll ?: return
         val baris = TextView(this).apply {
             text = "• $teks"
             textSize = 14f
             setPadding(0, 6, 0, 6)
         }
-        logContainer.addView(baris, parameterWrap())
-        while (logContainer.childCount > 200) {
-            logContainer.removeViewAt(0)
+        container.addView(baris, parameterWrap())
+        while (container.childCount > 200) {
+            container.removeViewAt(0)
         }
-        logScroll.post { logScroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
     private fun izinDibutuhkan(): Array<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

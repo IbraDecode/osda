@@ -26,7 +26,8 @@
 | POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md), [POC-01-REPORT.md](POC-01-REPORT.md) | POC-01..10; POC-01 **sebagian** — build APK lulus, perangkat belum |
 | Source strategy | **Implemented (partial)** | [ADR-0013](adr/0013-source-strategy.md), `README.md` | `IbraDecode/osda` publik (open core) dan `IbraDecode/osda-app` privat sudah dibuat |
 | Actual implementation | **POC code ready** | [OSDA LAB](../apps/osda_lab/README.md) | Kode discovery/koneksi/transfer (POC-02/03/04) ada; 7 unit test JVM lulus; APK lab 2,8 MB |
-| Hardware validation | **Pending** | — | OPPO A60 belum tersambung via ADB; iPhone belum tersedia |
+| Hardware validation | **Laporan crash diterima** | [OSDA LAB](../apps/osda_lab/README.md) | Owner memasang APK di OPPO A60 (Android 14) tetapi aplikasi force close saat dibuka; APK diagnostik sudah dibuat, laporan crash belum diterima |
+| iPhone | **Belum tersedia** | — | Validasi lintas platform masih tertunda |
 
 Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti teknis baru sebatas build + unit test JVM**. Belum ada bukti komunikasi antarperangkat.
 
@@ -61,7 +62,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 
 ## 3. Prioritas dan risiko terbuka
 
-**Prioritas saat ini:** menyelesaikan sisa POC-01 — menghubungkan OPPO A60 lewat USB dan memasang APK smoke test. Lihat [POC-01-REPORT.md](POC-01-REPORT.md) bagian 8 dan [POC_PLAN.md](POC_PLAN.md) bagian 2. Aplikasi lengkap belum menjadi prioritas.
+**Prioritas saat ini:** mendiagnosa force close OSDA LAB di OPPO A60. Owner sudah memasang APK OSDA LAB (2,8 MB), tetapi aplikasi langsung tertutup saat dibuka. APK diagnostik yang menampilkan laporan crash di layar sudah dibangun; hasilnya belum diterima. Lihat [README OSDA LAB bagian diagnosa](../apps/osda_lab/README.md). Validasi POC-01 lewat ADB dan POC-02/03/04 masih tertunda sampai crash teratasi.
 
 | Risiko belum selesai | Dampak | Pemilik |
 | --- | --- | --- |

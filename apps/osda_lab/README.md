@@ -8,13 +8,13 @@ Laboratorium ini memvalidasi teknologi **sebelum** diintegrasikan ke OSDA Radio.
 
 | POC | Fokus | Status kode | Status perangkat |
 | --- | --- | --- | --- |
-| 01 | Environment dan toolchain | Selesai (lihat `../../docs/POC-01-REPORT.md`) | Build APK smoke lulus; HP belum tersambung |
-| 02 | Device discovery | Diimplementasikan (advertising + discovery Nearby) | **BELUM DIUJI DI PERANGKAT** |
-| 03 | Koneksi P2P | Diimplementasikan (request → accept → status) | **BELUM DIUJI DI PERANGKAT** |
-| 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **BELUM DIUJI DI PERANGKAT** |
+| 01 | Environment dan toolchain | Selesai (lihat `../../docs/POC-01-REPORT.md`) | Build APK smoke lulus; OPPO A60 dipasangi APK oleh owner (di luar mesin ini) |
+| 02 | Device discovery | Diimplementasikan (advertising + discovery Nearby) | **Dicoba dibuka → force close; belum tervalidasi** |
+| 03 | Koneksi P2P | Diimplementasikan (request → accept → status) | **Belum tervalidasi** |
+| 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **Belum tervalidasi** |
 | 05–10 | Audio, PTT, keamanan, grup, relay, stabilitas | Belum ada di laboratorium ini | Belum dimulai |
 
-> **Kejujuran hasil:** OPPO A60 **belum tersambung via ADB** dan perangkat Android kedua belum tersedia. Tidak ada klaim "discovery berhasil", "koneksi berhasil", atau angka latency/throughput di dokumen ini. Semua metrik harus diukur, bukan dikira-kira.
+> **Kejujuran hasil:** owner melaporkan APK berhasil dipasang di OPPO A60 (Android 14), tetapi aplikasi **force close saat dibuka**. Kami **belum menerima logcat maupun laporan crash**, jadi **penyebabnya belum diketahui**. Build diagnostik pada README ini hanya membuat penyebab itu terlihat; **tidak ada klaim crash sudah teratasi**. Tidak ada klaim "discovery berhasil", "koneksi berhasil", atau angka latency/throughput. Semua metrik harus diukur, bukan dikira-kira.
 
 ---
 
@@ -114,9 +114,9 @@ List of devices attached
 
 ```
 
-Artinya: tidak ada perangkat Android yang terhubung. APK **belum pernah dipasang/dijalankan** di OPPO A60 maupun perangkat kedua.
+Artinya: **pada mesin pengembangan ini** tidak ada perangkat Android yang terhubung via ADB. Owner memasang APK di OPPO A60 secara mandiri, di luar mesin ini, dan melaporkan force close saat aplikasi dibuka. Laporan/logcat dari perangkat itu **belum diterima**.
 
-### Pasang ke perangkat (BELUM dilakukan)
+### Pasang ke perangkat
 
 ```bash
 adb devices
@@ -138,9 +138,53 @@ Pada API 31+ aplikasi meminta `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `BLUETOOTH_
 
 ---
 
-## 4. Keterbatasan yang wajib diingat
+## 4. Diagnosa force close di perangkat
 
-1. **Belum diuji di perangkat.** Tidak ada bukti discovery/koneksi/transfer antar HP. Kode POC-02/03/04 sudah ada, tetapi statusnya tetap *belum tervalidasi* sampai diukur di dua perangkat.
+**Status: penyebab crash BELUM diketahui.** Owner melaporkan APK sebelumnya berhasil dipasang di OPPO A60 (Android 14), tetapi aplikasi **force close saat dibuka**. Logcat belum tersedia. Build diagnostik ini hanya membuat penyebabnya terlihat; **tidak ada klaim crash sudah teratasi**.
+
+Yang ditambahkan di `MainActivity.kt`:
+
+- `Thread.setDefaultUncaughtExceptionHandler` dipasang **segera setelah `super.onCreate`**. Handler menulis timestamp, `Build.VERSION.RELEASE`, `Build.MODEL`, package name, dan stack trace lengkap ke `crash.txt` di `getExternalFilesDir(null)`, juga `Log.e("OSDA_CRASH", ...)`, lalu tetap memanggil handler bawaan.
+- Jika `crash.txt` ada ketika aplikasi dibuka, tampil **layar laporan crash**: seluruh isi file di `ScrollView`/`TextView` yang bisa di-scroll, tombol **Salin laporan** (`ClipboardManager`, tanpa izin khusus), dan tombol **Hapus dan lanjut** (menghapus file lalu masuk ke UI normal).
+- Pembuatan `NearbyTransport` dibungkus `try/catch` (termasuk `Throwable`, misalnya `NoClassDefFoundError`). Bila gagal, pesan kesalahan ditampilkan di layar dan tombol yang bergantung pada transport dinonaktifkan; Activity tidak dibiarkan mati. Semua akses transport memakai referensi nullable, jadi tidak ada `lateinit` yang dibaca sebelum diisi.
+- Sebelum inisialisasi transport dicek `GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this)`. Bila bukan `SUCCESS`, muncul pesan "Google Play Services tidak tersedia — Nearby Connections belum bisa dipakai" dan transport tidak dipaksa berjalan. Ini **bukan klaim** bahwa aplikasi bekerja tanpa Play Services.
+- Format OSP v1 dan logika transport **tidak diubah**. `GoogleApiAvailability` tersedia transitif dari `play-services-nearby`; **tidak ada dependency baru**.
+
+### Langkah untuk owner
+
+1. Pasang APK diagnostik ini, timpa APK sebelumnya (`adb install -r` bila HP tersambung, atau pasang manual dari file APK yang dikirim).
+2. Buka aplikasi. Jika force close terjadi lagi, **buka aplikasi sekali lagi**.
+3. Akan muncul layar **LAPORAN FORCE CLOSE OSDA LAB** berisi seluruh isi `crash.txt`.
+4. Tekan **Salin laporan**, lalu tempel/kirimkan ke developer melalui chat. File juga berada di `Android/data/id.osda.lab.osda_lab/files/crash.txt` pada penyimpanan internal aplikasi (path tampilan dapat berbeda antar HP).
+5. Tekan **Hapus dan lanjut** untuk melanjutkan ke aplikasi. File akan dibuat ulang bila crash berikutnya terjadi.
+6. Alternatif bila HP tersambung ke mesin ini:
+
+   ```bash
+   adb logcat -d | grep OSDA_CRASH
+   # atau: adb logcat -d -s OSDA_CRASH:E
+   ```
+
+### Verifikasi build diagnostik (benar-benar dijalankan)
+
+Dijalankan dari `/root/osda/apps/osda_lab/android`, memakai `~/.gradle/gradle.properties` untuk batas memori lokal (file itu **tidak** disalin ke repository).
+
+| # | Perintah | Hasil asli | Exit code |
+| --- | --- | --- | --- |
+| 1 | `./gradlew :app:testDebugUnitTest --no-daemon` | `e: ... MainActivity.kt:294:35 'val' cannot be reassigned.` (`ClipboardManager.primaryClip` terbaca sebagai `val`) → `BUILD FAILED in 14s`. Diperbaiki dengan `clipboard.setPrimaryClip(...)`. | 1 |
+| 2 | `./gradlew :app:testDebugUnitTest --no-daemon` | `> Task :app:testDebugUnitTest`, `BUILD SUCCESSFUL in 18s`; XML: `tests="7" skipped="0" failures="0" errors="0"` | 0 |
+| 3 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug`, `BUILD SUCCESSFUL in 11s` | 0 |
+
+Path APK: `/root/osda/apps/osda_lab/android/app/build/outputs/apk/debug/app-debug.apk`
+
+Ukuran: `2955974` byte (2,8 MB). SHA-256: `a431bca30b257cb44fb348ca6ad08ae6895ac1a36dbe40ac70cf4035016724a7`.
+
+Hasil ini hanya membuktikan kompilasi dan 7 unit test JVM. **APK belum dicoba lagi di HP setelah perubahan ini**, jadi status force close masih belum diketahui.
+
+---
+
+## 5. Keterbatasan yang wajib diingat
+
+1. **Belum tervalidasi di perangkat.** Owner melaporkan force close saat aplikasi dibuka; penyebabnya masih belum diketahui sampai laporan `crash.txt`/logcat diterima. Tidak ada bukti discovery/koneksi/transfer antar HP. Kode POC-02/03/04 sudah ada, tetapi statusnya tetap *belum tervalidasi* sampai diukur di dua perangkat.
 2. **Belum enkripsi.** Sesuai ADR-0010, kriptografi tidak dibuat sendiri; POC ini tidak menyediakan kerahasiaan/autentikasi. Jangan dipakai untuk data sensitif.
 3. **Bukan protobuf final.** Format OSP v1 di sini adalah kodek biner sementara; ADR-0009 masih *proposed*.
 4. **Cluster bukan mesh.** `Strategy.P2P_CLUSTER` membantu discovery banyak-ke-banyak, **bukan** routing otomatis, bukan relay multi-hop, dan bukan jaminan jangkauan. POC hanya 1:1.
@@ -152,7 +196,7 @@ Pada API 31+ aplikasi meminta `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `BLUETOOTH_
 
 ---
 
-## 5. Daftar file yang dibuat
+## 6. Daftar file yang dibuat
 
 ```
 apps/osda_lab/
@@ -173,7 +217,7 @@ apps/osda_lab/
         │   ├── OsdaTransport.kt
         │   ├── OsdaEnvelope.kt
         │   ├── NearbyTransport.kt
-        │   └── MainActivity.kt
+        │   └── MainActivity.kt       (UI + penulis laporan crash + pemeriksaan Play Services)
         └── src/test/java/id/osda/lab/osdalab/OsdaEnvelopeTest.kt
 ```
 

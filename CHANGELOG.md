@@ -34,6 +34,13 @@ Semua perubahan signifikan dicatat di sini. Format mengikuti prinsip *Keep a Cha
 - APK debug smoke test berhasil dibangun (exit 0, 151 MB) dengan penyesuaian memori untuk mesin 2 GB.
 - Laporan hasil dicatat di `docs/POC-01-REPORT.md`.
 
+### Ditambahkan (diagnosa force close)
+
+- Penanganan exception global di `MainActivity` yang menulis `crash.txt` dan logcat dengan tag `OSDA_CRASH`.
+- Layar laporan crash di aplikasi dengan tombol "Salin laporan" dan "Hapus dan lanjut".
+- Pemeriksaan awal Google Play Services dan penanganan kegagalan inisialisasi `NearbyTransport` tanpa menutup Activity.
+- APK diagnostik berhasil dibangun: 2.955.974 byte, SHA-256 `a431bca30b257cb44fb348ca6ad08ae6895ac1a36dbe40ac70cf4035016724a7`. Penyebab crash **belum diketahui** sampai laporan diterima.
+
 ### Diperbaiki
 
 - Branch protection `main` diaktifkan dengan status check `validasi-dokumentasi` dan `unit-test-dan-build`.
