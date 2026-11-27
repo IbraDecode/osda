@@ -10,17 +10,29 @@
         android:maxSdkVersion="30" />
 
     <!-- Izin Bluetooth modern mulai API 31 (Android 12). -->
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
 
     <!-- Lokasi hanya diminta sampai API 30 untuk discovery Nearby. -->
     <uses-permission
         android:name="android.permission.ACCESS_FINE_LOCATION"
-        android:maxSdkVersion="30" />
+        android:maxSdkVersion="32" />
     <uses-permission
         android:name="android.permission.ACCESS_COARSE_LOCATION"
-        android:maxSdkVersion="30" />
+        android:maxSdkVersion="32" />
+
+    <!--
+      Wajib untuk targetSdk 33+ (Android 13/14). Tanpa ini Nearby mengembalikan
+      8029 MISSING_PERMISSION_NEARBY_WIFI_DEVICES. Permission ini termasuk grup
+      "Nearby devices" dan harus diminta saat runtime.
+    -->
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:minSdkVersion="33"
+        android:usesPermissionFlags="neverForLocation" />
 
     <!--
       Nearby Connections memeriksa izin ini saat startAdvertising/startDiscovery.

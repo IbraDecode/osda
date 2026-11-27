@@ -500,14 +500,26 @@ class MainActivity : Activity() {
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
-    private fun izinDibutuhkan(): Array<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        arrayOf(
-            Manifest.permission.BLUETOOTH_SCAN,
-            Manifest.permission.BLUETOOTH_CONNECT,
-            Manifest.permission.BLUETOOTH_ADVERTISE
-        )
-    } else {
-        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    /**
+     * Mengikuti panduan resmi Google untuk Nearby Connections:
+     * - API 33+ : NEARBY_WIFI_DEVICES + Bluetooth modern.
+     * - API 31-32: Bluetooth modern + lokasi kasar.
+     * - API <=30 : lokasi kasar ( Bluetooth lama diberikan saat install).
+     */
+    private fun izinDibutuhkan(): Array<String> {
+        val daftar = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            daftar.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            daftar.add(Manifest.permission.BLUETOOTH_SCAN)
+            daftar.add(Manifest.permission.BLUETOOTH_CONNECT)
+            daftar.add(Manifest.permission.BLUETOOTH_ADVERTISE)
+        }
+        if (Build.VERSION.SDK_INT <= 32) {
+            daftar.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        return daftar.toTypedArray()
     }
 
     private fun izinDiberikan(): Boolean = izinDibutuhkan().all {

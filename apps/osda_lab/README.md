@@ -160,7 +160,13 @@ Karena minimal + izin + package semuanya berjalan, masalah bukan di perangkat, i
 
 **Hasil uji `osda-lab-fix-1` di OPPO A60 (CPH2631):** aplikasi **berhasil dibuka**. Tombol dan UI tampil. Namun `startAdvertising`/`startDiscovery` gagal dengan `8032: MISSING_PERMISSION_ACCESS_WIFI_STATE`.
 
-**Perbaikan 2:** manifest ditambah `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, dan `ACCESS_COARSE_LOCATION` (maxSdk 30). Rilis `osda-lab-fix-2`. **Masih belum divalidasi di HP** sampai owner mencoba adaptive/discovery lagi.
+**Perbaikan 2:** manifest ditambah `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, dan `ACCESS_COARSE_LOCATION` (maxSdk 30). Rilis `osda-lab-fix-2`.
+
+**Hasil uji `osda-lab-fix-2` di OPPO A60:** error `8032` hilang. Bluetooth SCAN/CONNECT/ADVERTISE diberikan, tetapi `startDiscovery` masih gagal dengan `8029: MISSING_PERMISSION_NEARBY_WIFI_DEVICES`.
+
+**Perbaikan 3 (sesuai panduan resmi Google):** tambah `NEARBY_WIFI_DEVICES` (minSdk 33, `neverForLocation`), `neverForLocation` pada `BLUETOOTH_SCAN`, dan permintaan runtime yang menyesuaikan API. Rilis `osda-lab-fix-3`. **Belum divalidasi di HP** sampai owner mencoba lagi.
+
+Sumber: https://developers.google.com/nearby/connections/android/get-started
 
 Catatan: `Nearby Connections tersedia` di layar hanya berarti `GoogleApiAvailability` sukses. Itu **bukan** bukti discovery/koneksi berhasil.
 

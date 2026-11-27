@@ -45,6 +45,7 @@ Semua perubahan signifikan dicatat di sini. Format mengikuti prinsip *Keep a Cha
 
 - **Akar force close OSDA LAB:** `namespace`/`applicationId` disamakan dengan paket kode (`id.osda.lab.osdalab`). Sebelumnya manifest menunjuk `id.osda.lab.osda_lab.MainActivity`, sehingga Activity tidak pernah ditemukan dan aplikasi langsung tertutup sebelum UI. Owner mengonfirmasi `osda-lab-fix-1` berhasil dibuka di OPPO A60 (CPH2631).
 - **Izin Wi-Fi untuk Nearby:** ditambah `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, dan `ACCESS_COARSE_LOCATION` (maxSdk 30) setelah uji `fix-1` menunjukkan `8032 MISSING_PERMISSION_ACCESS_WIFI_STATE` saat advertising/discovery.
+- **Izin perangkat di sekitar:** ditambah `NEARBY_WIFI_DEVICES` (minSdk 33, `neverForLocation`) dan permintaan runtime sesuai API setelah uji `fix-2` menunjukkan `8029 MISSING_PERMISSION_NEARBY_WIFI_DEVICES` di Android 14. Sumber: panduan resmi Google Nearby Connections.
 - Branch protection `main` diaktifkan dengan status check `validasi-dokumentasi` dan `unit-test-dan-build`.
 - Konfigurasi memori Gradle dipisahkan: batas `MaxMetaspaceSize` hanya di file pengguna lokal (`~/.gradle/gradle.properties`), tidak di repository, karena menyebabkan `OutOfMemoryError: Metaspace` pada CI runner. Workflow `android-lab.yml` sukses pada commit `0526fe1`.
 
