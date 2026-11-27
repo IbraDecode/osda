@@ -131,6 +131,25 @@ Running Gradle task 'assembleDebug'...                            182.2s
 
 **Exit code: 0.** Ini membuktikan toolchain Flutter + Android SDK + JDK mampu menghasilkan APK debug di AlmaLinux 9.7.
 
+Metadata APK hasil pemeriksaan `aapt2 dump badging`:
+
+```text
+package: name='id.osda.lab.osda_smoke' versionCode='1' versionName='1.0.0'
+platformBuildVersionName='16' platformBuildVersionCode='36'
+compileSdkVersion='36'
+minSdkVersion:'24'
+targetSdkVersion:'36'
+application-label:'osda_smoke'
+```
+
+Checksum SHA-256:
+
+```text
+37ead8ec8e4ec3b949da090b70a19adf65841f217200ae23aa162830c0c45fb0
+```
+
+APK ini adalah **smoke test**, bukan aplikasi OSDA, dan disimpan di `/tmp`, bukan di repository.
+
 ---
 
 ## 5. Kendala yang ditemukan dan ditangani
@@ -172,10 +191,9 @@ Catatan memori: mesin hanya memiliki **2,0 GB RAM** dan swap tidak diizinkan. Ko
 ## 8. Langkah berikutnya
 
 1. Hubungkan OPPO A60 lewat USB, aktifkan USB Debugging, setujui prompt RSA di perangkat.
-2. Jalankan `adb devices` dan pastikan status `device` (bukan `unauthorized`/`offline`).
-3. Pasang APK smoke test: `adb install -r /tmp/opencode/osda_smoke/build/app/outputs/flutter-apk/app-debug.apk`.
-4. Catat model dan versi Android: `adb shell getprop ro.product.model` dan `adb shell getprop ro.build.version.release`.
-5. Cek dukungan Wi-Fi Aware lewat Android API — jangan menyimpulkan dari spesifikasi Wi-Fi 5.
-6. Cari satu perangkat Android kedua untuk memulai POC-02 discovery.
+2. Jalankan [`../tools/scripts/verify-device.sh`](../tools/scripts/verify-device.sh). Skrip ini menolak melanjutkan bila `adb devices` tidak menunjukkan status `device`, lalu mencatat model/versi Android, memeriksa fitur Wi-Fi Aware lewat API, memasang APK, dan memverifikasi paket.
+3. Jika perlu, pasang manual: `adb install -r /tmp/opencode/osda_smoke/build/app/outputs/flutter-apk/app-debug.apk`.
+4. Catat hasilnya ke laporan ini — jangan mengubah status menjadi "lulus" tanpa output perangkat.
+5. Cari satu perangkat Android kedua untuk memulai POC-02 discovery.
 
 Dokumen terkait: [POC_PLAN.md](POC_PLAN.md), [STATUS.md](STATUS.md), [research/hardware/oppo-a60.md](../research/hardware/oppo-a60.md).
