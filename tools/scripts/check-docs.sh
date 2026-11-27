@@ -27,6 +27,7 @@ FILE_WAJIJ=(
   docs/SECURITY.md
   docs/ENGINEERING_DIRECTIVE.md
   docs/POC_PLAN.md
+  docs/POC-01-REPORT.md
   docs/AI_TEAM.md
   docs/STATUS.md
   docs/RESEARCH_DOSSIER.md

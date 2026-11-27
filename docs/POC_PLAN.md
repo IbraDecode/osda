@@ -9,7 +9,7 @@
 | Prioritas saat ini | **POC-01 (validasi environment)** |
 | Terakhir diperbarui | 2026-11-27 |
 
-> **Catatan kejujuran:** Semua kriteria di bawah adalah **target eksperimen, bukan jaminan**. Hingga dokumen ini ditulis, **POC-01 belum dijalankan**: Flutter, Java, `adb`, dan `sdkmanager` belum terdeteksi; OPPO A60 belum tersambung via ADB; iPhone tidak tersedia; macOS/Xcode tidak ada. Belum ada APK yang dibangun atau dipasang.
+> **Catatan kejujuran:** Semua kriteria di bawah adalah **target eksperimen, bukan jaminan**. POC-01 sudah dijalankan sebagian — lihat [POC-01-REPORT.md](POC-01-REPORT.md): toolchain terpasang dan APK smoke test berhasil dibangun, tetapi OPPO A60 **belum tersambung via ADB**, sehingga pemasangan APK belum diverifikasi. iPhone tidak tersedia; macOS/Xcode tidak ada. Belum ada pengujian komunikasi antarperangkat.
 
 ---
 
@@ -17,7 +17,7 @@
 
 | ID | Nama POC | Tujuan (target eksperimen) | Kriteria lulus (target, bukan jaminan) | Status saat ini |
 | --- | --- | --- | --- | --- |
-| POC-01 | Environment validation | Membuktikan mesin dapat membangun dan memasang APK | Toolchain terdeteksi; OPPO A60 muncul di `adb devices` (status `device`); perangkat menerima APK | **Belum dijalankan** |
+| POC-01 | Environment validation | Membuktikan mesin dapat membangun dan memasang APK | Toolchain terdeteksi; OPPO A60 muncul di `adb devices` (status `device`); perangkat menerima APK | **Sebagian** — build APK lulus, perangkat belum |
 | POC-02 | Discovery | Dua Android saling menemukan tanpa internet | Kedua perangkat mendeteksi peer dan menampilkan identitas lokal | Belum dimulai |
 | POC-03 | Connection | Koneksi langsung P2P terbentuk | Koneksi established, status terbaca, putus terdeteksi | Belum dimulai |
 | POC-04 | Data transfer | Pertukaran data biner tanpa server | Payload kecil terkirim dua arah dengan integritas terjaga | Belum dimulai |

@@ -23,12 +23,12 @@
 | Hardware analysis | **Researched** | [RESEARCH_DOSSIER.md](RESEARCH_DOSSIER.md) | Analisis literatur OPPO A60/iOS; pengujian perangkat belum |
 | Repo structure | **Defined** | `README.md` struktur direktori | Folder ada; repo GitHub sudah dibuat dan di-push |
 | AI team | **Defined** | [AI_TEAM.md](AI_TEAM.md) | 10 agen + Project Owner; aturan kolaborasi disepakati |
-| POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md) | POC-01..10; POC-01 **belum dijalankan** |
+| POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md), [POC-01-REPORT.md](POC-01-REPORT.md) | POC-01..10; POC-01 **sebagian** — build APK lulus, perangkat belum |
 | Source strategy | **Implemented (partial)** | [ADR-0013](adr/0013-source-strategy.md), `README.md` | `IbraDecode/osda` publik (open core) dan `IbraDecode/osda-app` privat sudah dibuat |
-| Actual implementation | **Not started** | — | Belum ada kode aplikasi, belum ada APK, belum ada build |
+| Actual implementation | **Smoke test only** | [POC-01-REPORT.md](POC-01-REPORT.md) | APK smoke test berhasil dibangun; aplikasi OSDA belum ada |
 | Hardware validation | **Pending** | — | OPPO A60 belum tersambung via ADB; iPhone belum tersedia |
 
-Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama sekali**.
+Ringkasan: dokumentasi, keputusan, dan toolchain sudah ada; **bukti teknis baru sebatas build APK smoke test**. Belum ada bukti komunikasi antarperangkat.
 
 ---
 
@@ -40,10 +40,10 @@ Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama se
 | Git | 2.47.3 |
 | GitHub CLI | 2.103.3, login sebagai **IbraDecode** |
 | Identitas Git | Ibra Ramdan `<ibradecode@gmail.com>` |
-| Flutter / Dart | Belum terdeteksi |
-| Java / JDK | Belum terdeteksi |
-| Android SDK / `adb` / `sdkmanager` | Belum terdeteksi |
-| VS Code / Android Studio | Belum terdeteksi |
+| Flutter / Dart | **3.50.1 / 3.14.0** di `/opt/flutter` (telemetri dimatikan) |
+| Java / JDK | **OpenJDK 17.0.21.1 LTS** |
+| Android SDK / `adb` / `sdkmanager` | **Terpasang** di `/opt/android-sdk`: platform-tools 37.0.3, platform android-36, build-tools 36.1.0 |
+| VS Code / Android Studio | Belum terdeteksi (bukan prasyarat build via CLI) |
 | OPPO A60 (Android 14 / ColorOS 14) | Belum tersambung via ADB |
 | iPhone | Belum tersedia |
 | macOS + Xcode | Tidak ada; build/signing iOS native belum memungkinkan |
@@ -51,13 +51,15 @@ Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama se
 | Backlog GitHub | 14 issue OSDA-001..014 dengan label prioritas P0–P3 sudah dibuat |
 | Validasi dokumen lokal | `bash tools/scripts/check-docs.sh` lolos — **bukan** bukti build atau tes perangkat |
 | GitHub Actions | Workflow `docs-check.yml` **berhasil** pada commit `eecc11a` dan `6f83ba0` (validasi struktur & tautan, bukan build) |
-| POC-01 | **Belum dijalankan** |
+| POC-01 | **Sebagian** — toolchain & build APK lulus; `adb devices` masih kosong |
+| Memori mesin | 2,0 GB RAM, swap tidak diizinkan; build memakai heap Gradle 512 MB |
+| Prosedur instalasi | [`setup-env-almalinux.sh`](../tools/scripts/setup-env-almalinux.sh) |
 
 ---
 
 ## 3. Prioritas dan risiko terbuka
 
-**Prioritas saat ini:** OSDA LAB — **POC-01 (validasi environment)**, bukan aplikasi lengkap. Lihat [POC_PLAN.md](POC_PLAN.md) bagian 2.
+**Prioritas saat ini:** menyelesaikan sisa POC-01 — menghubungkan OPPO A60 lewat USB dan memasang APK smoke test. Lihat [POC-01-REPORT.md](POC-01-REPORT.md) bagian 8 dan [POC_PLAN.md](POC_PLAN.md) bagian 2. Aplikasi lengkap belum menjadi prioritas.
 
 | Risiko belum selesai | Dampak | Pemilik |
 | --- | --- | --- |
@@ -68,11 +70,11 @@ Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama se
 
 ---
 
-## 4. Release checklist — **0 dari 11 selesai**
+## 4. Release checklist — **2 dari 11 selesai**
 
 | # | Item checklist | Bukti yang dibutuhkan | Status |
 | --- | --- | --- | --- |
-| 1 | Toolchain terverifikasi (Flutter, Java, `adb`, `sdkmanager`) di AlmaLinux 9.7 | Output `flutter doctor -v`, `flutter --version`, `java -version`, `adb version` | ☐ 0/1 |
+| 1 | Toolchain terverifikasi (Flutter, Java, `adb`, `sdkmanager`) di AlmaLinux 9.7 | [POC-01-REPORT.md](POC-01-REPORT.md): `flutter doctor -v` Android ✓, JDK 17, SDK 36, adb 37.0.3 | ☑ 1/1 |
 | 2 | Repo GitHub aktif, remote terhubung, **dan** CI dasar terverifikasi | `IbraDecode/osda` + remote `origin` + GitHub Actions `Validasi Dokumentasi` sukses pada commit `6f83ba0` | ☑ 1/1 |
 | 3 | POC-01 lulus: OPPO A60 muncul di `adb devices` dan menerima APK | Output `adb devices` + `adb install` | ☐ 0/1 |
 | 4 | Discovery & koneksi dua Android terverifikasi (POC-02/03) | Log uji dua perangkat | ☐ 0/1 |
@@ -84,7 +86,7 @@ Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama se
 | 10 | Lisensi dependency (SBOM) diperiksa **dan** kejelasan hukum merek OSDA | SBOM + hasil pengecekan PDKI/kelas merek/domain/nama perusahaan | ☐ 0/1 |
 | 11 | Dokumentasi rilis final lengkap dan disetujui Owner | PRD/ROADMAP/STATUS final + approval tertulis | ☐ 0/1 |
 
-**Total: 1/11 completed.** Satu selesai (repo + remote + CI dasar). Sepuluh item lainnya belum selesai karena bukti teknis/perangkat belum tersedia. Branch protection belum diaktifkan dan bukan bagian dari checklist 11 item ini.
+**Total: 2/11 completed.** Dua selesai: (1) toolchain terverifikasi, (2) repo + remote + CI dasar. Item 3 masih belum karena OPPO A60 belum tersambung. Sembilan item lainnya belum selesai karena bukti teknis/perangkat belum tersedia. Branch protection belum diaktifkan dan bukan bagian dari checklist 11 item ini.
 
 ---
 

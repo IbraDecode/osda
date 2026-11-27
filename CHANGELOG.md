@@ -15,11 +15,20 @@ Semua perubahan signifikan dicatat di sini. Format mengikuti prinsip *Keep a Cha
 - Workflow CI dasar untuk validasi dokumentasi dan struktur repository.
 - Template issue, pull request, dan pelaporan keamanan.
 
+### Dieksekusi (POC-01, sebagian)
+
+- Paket dasar AlmaLinux 9.7 dipasang lewat `dnf`; `curl-minimal` dipertahankan dan paket `android-tools` dihapus untuk menghindari dua binary ADB.
+- Flutter 3.50.1 / Dart 3.14.0 dipasang di `/opt/flutter`, telemetri dimatikan.
+- Android SDK command-line tools, platform-tools 37.0.3, platform android-36, dan build-tools 36.1.0 dipasang di `/opt/android-sdk`.
+- Environment permanen ditulis di `/etc/profile.d/osda-env.sh`.
+- Prosedur reproducible dicatat di `tools/scripts/setup-env-almalinux.sh`.
+- APK debug smoke test berhasil dibangun (exit 0, 151 MB) dengan penyesuaian memori untuk mesin 2 GB.
+- Laporan hasil dicatat di `docs/POC-01-REPORT.md`.
+
 ### Belum dilakukan
 
-- Implementasi kode aplikasi.
-- Instalasi toolchain Flutter / Android SDK di mesin kerja.
-- Koneksi dan pengujian OPPO A60 melalui ADB.
+- Implementasi kode aplikasi OSDA.
+- Koneksi dan pengujian OPPO A60 melalui ADB (`adb devices` masih kosong).
 - Pengujian dua perangkat, PTT, audio, dan mesh.
 - Validasi merek dagang OSDA secara hukum.
 

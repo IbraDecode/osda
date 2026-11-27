@@ -103,7 +103,9 @@ Kita **tidak** memulai dari aplikasi lengkap. Milestone pertama adalah **OSDA LA
 7. Transmisi audio tervalidasi.
 8. PTT berhasil saat aplikasi di foreground.
 
-Lihat [docs/POC_PLAN.md](docs/POC_PLAN.md) untuk kriteria lulus setiap POC dan [apps/osda_lab/README.md](apps/osda_lab/README.md) untuk posisi aplikasi laboratorium.
+Lihat [docs/POC_PLAN.md](docs/POC_PLAN.md) untuk kriteria lulus setiap POC, [docs/POC-01-REPORT.md](docs/POC-01-REPORT.md) untuk hasil eksekusi pertama, dan [apps/osda_lab/README.md](apps/osda_lab/README.md) untuk posisi aplikasi laboratorium.
+
+**Hasil POC-01 sejauh ini:** toolchain Flutter 3.50.1 + JDK 17 + Android SDK 36 terpasang di AlmaLinux 9.7 dan APK debug smoke test berhasil dibangun. OPPO A60 belum tersambung via ADB, jadi pemasangan dan pengujian perangkat **belum** dilakukan.
 
 ---
 
