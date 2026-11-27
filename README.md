@@ -8,6 +8,15 @@ OSDA adalah platform komunikasi lokal yang memungkinkan perangkat berdekatan sal
 > **Status saat ini: Phase 0 — Research & Architecture Baseline.**
 > Implementasi aktual **belum dimulai**. Belum ada pengujian perangkat yang dijalankan, belum ada angka performa yang diukur, dan belum ada klaim kompatibilitas lintas platform yang tervalidasi. Lihat [docs/STATUS.md](docs/STATUS.md) untuk papan status yang jujur.
 
+**Repository resmi**
+
+| Repository | Visibilitas | Isi |
+| --- | --- | --- |
+| [`IbraDecode/osda`](https://github.com/IbraDecode/osda) | Publik | Open core, spesifikasi, riset, dokumentasi, OSDA LAB |
+| [`IbraDecode/osda-app`](https://github.com/IbraDecode/osda-app) | Privat | Aplikasi resmi & komponen proprietary (masih kosong) |
+
+Backlog kerja tercatat sebagai 14 GitHub Issue `OSDA-001` sampai `OSDA-014` di repository `osda`.
+
 ---
 
 ## Identitas OSDA

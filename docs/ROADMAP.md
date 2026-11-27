@@ -55,7 +55,7 @@ Prioritas: **P0** = prasyarat/bloker saat ini, **P1** = inti produk, **P2** = pe
 | ID | Judul | Prioritas | Fase | Estimasi (perkiraan) | Ketergantungan | Status saat ini |
 | --- | --- | --- | --- | --- | --- | --- |
 | OSDA-001 | Validasi environment & toolchain AlmaLinux 9.7 (POC-01) | P0 | 1 | 2–3 hari | Akses root/`sudo` | Belum dijalankan |
-| OSDA-002 | Inisialisasi repo GitHub, remote, branch protection, CI dasar | P0 | 1 | 1–2 hari | OSDA-001; repo sedang dibuat Engineering Lead | Belum selesai |
+| OSDA-002 | Inisialisasi repo GitHub, remote, branch protection, CI dasar | P0 | 1 | 1–2 hari | Repo publik & privat + remote sudah dibuat | Sebagian — branch protection & verifikasi CI belum |
 | OSDA-003 | Discovery dua Android via Nearby Connections (POC-02) | P0 | 2 | 2–3 hari | OSDA-001, dua perangkat uji | Belum dimulai |
 | OSDA-004 | Koneksi langsung & pairing dasar (POC-03) | P0 | 2 | 2–3 hari | OSDA-003 | Belum dimulai |
 | OSDA-005 | Transfer data biner tanpa internet (POC-04) | P0 | 2 | 2–3 hari | OSDA-004 | Belum dimulai |

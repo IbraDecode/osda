@@ -18,13 +18,13 @@
 | --- | --- | --- | --- |
 | Product vision | **Defined** | [PRD.md](PRD.md) | Visi dan tagline final; batasan keselamatan tercatat |
 | PRD | **Drafted** | [PRD.md](PRD.md) | Menunggu tinjauan owner, Architect, Security |
-| Architecture | **Proposed** | [ADR](adr/README.md), (`docs/ARCHITECTURE.md` disusun pihak lain) | Belum ada validasi implementasi |
+| Architecture | **Proposed** | [ADR](adr/README.md), [ARCHITECTURE.md](ARCHITECTURE.md) | Belum ada validasi implementasi |
 | ADR | **15 decisions** | [ADR README](adr/README.md) | 001–015; sebagian Accepted, POC, Research, Proposed, Future, Deferred |
 | Hardware analysis | **Researched** | [RESEARCH_DOSSIER.md](RESEARCH_DOSSIER.md) | Analisis literatur OPPO A60/iOS; pengujian perangkat belum |
-| Repo structure | **Defined** | `README.md` struktur direktori | Folder ada; repo GitHub sedang dibuat Engineering Lead |
+| Repo structure | **Defined** | `README.md` struktur direktori | Folder ada; repo GitHub sudah dibuat dan di-push |
 | AI team | **Defined** | [AI_TEAM.md](AI_TEAM.md) | 10 agen + Project Owner; aturan kolaborasi disepakati |
 | POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md) | POC-01..10; POC-01 **belum dijalankan** |
-| Source strategy | **Proposed** | [ADR-0013](adr/README.md), `README.md` | Open core disetujui sebagai ADR; implementasi repositori menyusul |
+| Source strategy | **Implemented (partial)** | [ADR-0013](adr/0013-source-strategy.md), `README.md` | `IbraDecode/osda` publik (open core) dan `IbraDecode/osda-app` privat sudah dibuat |
 | Actual implementation | **Not started** | — | Belum ada kode aplikasi, belum ada APK, belum ada build |
 | Hardware validation | **Pending** | — | OPPO A60 belum tersambung via ADB; iPhone belum tersedia |
 
@@ -47,7 +47,10 @@ Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama se
 | OPPO A60 (Android 14 / ColorOS 14) | Belum tersambung via ADB |
 | iPhone | Belum tersedia |
 | macOS + Xcode | Tidak ada; build/signing iOS native belum memungkinkan |
-| Repository GitHub | **Sedang dibuat oleh Engineering Lead** |
+| Repository GitHub | `IbraDecode/osda` (**publik**) dan `IbraDecode/osda-app` (**privat**), branch `main` terhubung via `origin` |
+| Backlog GitHub | 14 issue OSDA-001..014 dengan label prioritas P0–P3 sudah dibuat |
+| Validasi dokumen lokal | `bash tools/scripts/check-docs.sh` lolos — **bukan** bukti build atau tes perangkat |
+| GitHub Actions | Workflow `docs-check.yml` ditambahkan, belum diverifikasi hasil jalannya di GitHub |
 | POC-01 | **Belum dijalankan** |
 
 ---
@@ -70,7 +73,7 @@ Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama se
 | # | Item checklist | Bukti yang dibutuhkan | Status |
 | --- | --- | --- | --- |
 | 1 | Toolchain terverifikasi (Flutter, Java, `adb`, `sdkmanager`) di AlmaLinux 9.7 | Output `flutter doctor -v`, `flutter --version`, `java -version`, `adb version` | ☐ 0/1 |
-| 2 | Repo GitHub aktif, remote terhubung, CI dasar berjalan | Tautan repo + output CI (repo sedang dibuat Engineering Lead) | ☐ 0/1 |
+| 2 | Repo GitHub aktif, remote terhubung, **dan** CI dasar terverifikasi | Tautan repo + output CI GitHub (repo & remote sudah ada; CI belum diverifikasi) | ◐ Sebagian |
 | 3 | POC-01 lulus: OPPO A60 muncul di `adb devices` dan menerima APK | Output `adb devices` + `adb install` | ☐ 0/1 |
 | 4 | Discovery & koneksi dua Android terverifikasi (POC-02/03) | Log uji dua perangkat | ☐ 0/1 |
 | 5 | Pairing QR + fingerprint + identitas perangkat terverifikasi (POC-07) | Log pairing positif & negatif, tinjauan Security | ☐ 0/1 |
@@ -81,7 +84,7 @@ Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama se
 | 10 | Lisensi dependency (SBOM) diperiksa **dan** kejelasan hukum merek OSDA | SBOM + hasil pengecekan PDKI/kelas merek/domain/nama perusahaan | ☐ 0/1 |
 | 11 | Dokumentasi rilis final lengkap dan disetujui Owner | PRD/ROADMAP/STATUS final + approval tertulis | ☐ 0/1 |
 
-**Total: 0/11 completed.** Tidak ada item yang ditandai selesai karena tidak ada bukti yang tersedia.
+**Total: 0/11 completed, 1 item sebagian.** Item 2 tidak ditandai selesai karena workflow CI belum terverifikasi hasil jalannya di GitHub Actions. Tidak ada item lain yang ditandai selesai karena bukti teknis belum tersedia.
 
 ---
 
