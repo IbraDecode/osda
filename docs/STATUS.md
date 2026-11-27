@@ -50,7 +50,7 @@ Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama se
 | Repository GitHub | `IbraDecode/osda` (**publik**) dan `IbraDecode/osda-app` (**privat**), branch `main` terhubung via `origin` |
 | Backlog GitHub | 14 issue OSDA-001..014 dengan label prioritas P0–P3 sudah dibuat |
 | Validasi dokumen lokal | `bash tools/scripts/check-docs.sh` lolos — **bukan** bukti build atau tes perangkat |
-| GitHub Actions | Workflow `docs-check.yml` ditambahkan, belum diverifikasi hasil jalannya di GitHub |
+| GitHub Actions | Workflow `docs-check.yml` **berhasil** pada commit `eecc11a` dan `6f83ba0` (validasi struktur & tautan, bukan build) |
 | POC-01 | **Belum dijalankan** |
 
 ---
@@ -73,7 +73,7 @@ Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama se
 | # | Item checklist | Bukti yang dibutuhkan | Status |
 | --- | --- | --- | --- |
 | 1 | Toolchain terverifikasi (Flutter, Java, `adb`, `sdkmanager`) di AlmaLinux 9.7 | Output `flutter doctor -v`, `flutter --version`, `java -version`, `adb version` | ☐ 0/1 |
-| 2 | Repo GitHub aktif, remote terhubung, **dan** CI dasar terverifikasi | Tautan repo + output CI GitHub (repo & remote sudah ada; CI belum diverifikasi) | ◐ Sebagian |
+| 2 | Repo GitHub aktif, remote terhubung, **dan** CI dasar terverifikasi | `IbraDecode/osda` + remote `origin` + GitHub Actions `Validasi Dokumentasi` sukses pada commit `6f83ba0` | ☑ 1/1 |
 | 3 | POC-01 lulus: OPPO A60 muncul di `adb devices` dan menerima APK | Output `adb devices` + `adb install` | ☐ 0/1 |
 | 4 | Discovery & koneksi dua Android terverifikasi (POC-02/03) | Log uji dua perangkat | ☐ 0/1 |
 | 5 | Pairing QR + fingerprint + identitas perangkat terverifikasi (POC-07) | Log pairing positif & negatif, tinjauan Security | ☐ 0/1 |
@@ -84,7 +84,7 @@ Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama se
 | 10 | Lisensi dependency (SBOM) diperiksa **dan** kejelasan hukum merek OSDA | SBOM + hasil pengecekan PDKI/kelas merek/domain/nama perusahaan | ☐ 0/1 |
 | 11 | Dokumentasi rilis final lengkap dan disetujui Owner | PRD/ROADMAP/STATUS final + approval tertulis | ☐ 0/1 |
 
-**Total: 0/11 completed, 1 item sebagian.** Item 2 tidak ditandai selesai karena workflow CI belum terverifikasi hasil jalannya di GitHub Actions. Tidak ada item lain yang ditandai selesai karena bukti teknis belum tersedia.
+**Total: 1/11 completed.** Satu selesai (repo + remote + CI dasar). Sepuluh item lainnya belum selesai karena bukti teknis/perangkat belum tersedia. Branch protection belum diaktifkan dan bukan bagian dari checklist 11 item ini.
 
 ---
 
