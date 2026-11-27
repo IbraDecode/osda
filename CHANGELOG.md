@@ -34,6 +34,10 @@ Semua perubahan signifikan dicatat di sini. Format mengikuti prinsip *Keep a Cha
 - APK debug smoke test berhasil dibangun (exit 0, 151 MB) dengan penyesuaian memori untuk mesin 2 GB.
 - Laporan hasil dicatat di `docs/POC-01-REPORT.md`.
 
+### Diperbaiki
+
+- Konfigurasi memori Gradle dipisahkan: batas `MaxMetaspaceSize` hanya di file pengguna lokal (`~/.gradle/gradle.properties`), tidak di repository, karena menyebabkan `OutOfMemoryError: Metaspace` pada CI runner. Workflow `android-lab.yml` sukses pada commit `0526fe1`.
+
 ### Belum dilakukan
 
 - Implementasi kode aplikasi OSDA.

@@ -100,7 +100,9 @@ Perintah dijalankan dari `/root/osda/apps/osda_lab/android` dengan `JAVA_HOME`, 
 | 4 | `./gradlew :app:testDebugUnitTest --no-daemon` | `> Task :app:testDebugUnitTest` lalu `BUILD SUCCESSFUL in 15s`; XML: `tests="7" skipped="0" failures="0" errors="0"` | 0 |
 | 5 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug` lalu `BUILD SUCCESSFUL in 36s`; APK: `app/build/outputs/apk/debug/app-debug.apk` (2,8 MB) | 0 |
 
-**Verifikasi independen (QA):** perintah `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` dijalankan ulang oleh QA Agent menghasilkan `BUILD SUCCESSFUL in 9s`, `7 tests / 0 failures / 0 errors`, dan APK 2,8 MB. Ini hanya membuktikan kompilasi dan unit test JVM, **bukan** pengujian perangkat.
+**Verifikasi independen (QA):** perintah `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` dijalankan ulang oleh QA Agent menghasilkan `BUILD SUCCESSFUL in 9s`, `7 tests / 0 failures / 0 errors`, dan APK 2,8 MB. GitHub Actions `OSDA LAB — Unit Test & Build APK` juga **sukses** pada commit `0526fe1` (run `46078697054`). Ini hanya membuktikan kompilasi dan unit test JVM, **bukan** pengujian perangkat.
+
+Catatan CI: percobaan pertama gagal karena `MaxMetaspaceSize=256m` ikut ter-commit; batas memori sekarang hanya ada di file Gradle pengguna lokal untuk mesin 2 GB.
 
 Catatan output: setiap build menampilkan peringatan AGP 9.3.1 bahwa `android.builtInKotlin=false` / `android.newDsl=false` dan plugin `org.jetbrains.kotlin.android` sudah deprecated di AGP 9. Karena versi Kotlin yang diverifikasi adalah 2.4.20 dan proyek sengaja memakai plugin itu, peringatan tersebut **dibiarkan dan dicatat**, bukan disembunyikan. Tidak ada kegagalan karena memori.
 

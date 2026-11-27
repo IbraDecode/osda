@@ -50,10 +50,10 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 | Repository GitHub | `IbraDecode/osda` (**publik**) dan `IbraDecode/osda-app` (**privat**), branch `main` terhubung via `origin` |
 | Backlog GitHub | 14 issue OSDA-001..014 dengan label prioritas P0–P3 sudah dibuat |
 | Validasi dokumen lokal | `bash tools/scripts/check-docs.sh` lolos — **bukan** bukti build atau tes perangkat |
-| GitHub Actions | Workflow `docs-check.yml` **berhasil** pada commit `eecc11a` dan `6f83ba0` (validasi struktur & tautan, bukan build) |
+| GitHub Actions | `docs-check.yml` **berhasil**; `android-lab.yml` **berhasil** pada commit `0526fe1` (unit test 7/7, build APK, artefak). Kegagalan awal di commit `27764cc` akibat `MaxMetaspaceSize=256m` yang ikut ke CI sudah diperbaiki. |
 | POC-01 | **Sebagian** — toolchain & build APK lulus; `adb devices` masih kosong |
 | POC-02/03/04 | **Kode siap, belum diuji** — 7 unit test JVM lulus, APK lab 2,8 MB |
-| QA independen | `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` → `BUILD SUCCESSFUL`, 7/7 test |
+| QA independen | Lokal: `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` → `BUILD SUCCESSFUL`, 7/7 test. CI: `android-lab.yml` sukses di commit `0526fe1`. |
 | Memori mesin | 2,0 GB RAM, swap tidak diizinkan; build memakai heap Gradle 512 MB |
 | Prosedur instalasi | [`setup-env-almalinux.sh`](../tools/scripts/setup-env-almalinux.sh) |
 
@@ -77,7 +77,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 | # | Item checklist | Bukti yang dibutuhkan | Status |
 | --- | --- | --- | --- |
 | 1 | Toolchain terverifikasi (Flutter, Java, `adb`, `sdkmanager`) di AlmaLinux 9.7 | [POC-01-REPORT.md](POC-01-REPORT.md): `flutter doctor -v` Android ✓, JDK 17, SDK 36, adb 37.0.3 | ☑ 1/1 |
-| 2 | Repo GitHub aktif, remote terhubung, **dan** CI dasar terverifikasi | `IbraDecode/osda` + remote `origin` + GitHub Actions `Validasi Dokumentasi` sukses pada commit `6f83ba0` | ☑ 1/1 |
+| 2 | Repo GitHub aktif, remote terhubung, **dan** CI dasar terverifikasi | `IbraDecode/osda` + remote `origin` + workflow `Validasi Dokumentasi` dan `OSDA LAB — Unit Test & Build APK` sukses pada commit `0526fe1` | ☑ 1/1 |
 | 3 | POC-01 lulus: OPPO A60 muncul di `adb devices` dan menerima APK | Output `adb devices` + `adb install` | ☐ 0/1 |
 | 4 | Discovery & koneksi dua Android terverifikasi (POC-02/03) | Log uji dua perangkat | ☐ 0/1 |
 | 5 | Pairing QR + fingerprint + identitas perangkat terverifikasi (POC-07) | Log pairing positif & negatif, tinjauan Security | ☐ 0/1 |
