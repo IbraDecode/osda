@@ -49,6 +49,12 @@ Semua perubahan signifikan dicatat di sini. Format mengikuti prinsip *Keep a Cha
 - Branch protection `main` diaktifkan dengan status check `validasi-dokumentasi` dan `unit-test-dan-build`.
 - Konfigurasi memori Gradle dipisahkan: batas `MaxMetaspaceSize` hanya di file pengguna lokal (`~/.gradle/gradle.properties`), tidak di repository, karena menyebabkan `OutOfMemoryError: Metaspace` pada CI runner. Workflow `android-lab.yml` sukses pada commit `0526fe1`.
 
+### Divalidasi di perangkat (pertama kali)
+
+- OPPO A60 (CPH2631, Android 14): aplikasi terbuka, semua izin Nearby diberikan, dan `startDiscovery` berhasil dengan `Strategy.P2P_CLUSTER`.
+- Kapabilitas lokal terbaca: protokol v1, Wi-Fi P2P tersedia, Wi-Fi Aware tidak tersedia, BLE tersedia, audio belum ada, background relay terbatas.
+- Ini bukan bukti peer ditemukan/koneksi/data — uji dua perangkat masih tertunda.
+
 ### Belum dilakukan
 
 - Implementasi kode aplikasi OSDA.

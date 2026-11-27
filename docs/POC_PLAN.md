@@ -18,7 +18,7 @@
 | ID | Nama POC | Tujuan (target eksperimen) | Kriteria lulus (target, bukan jaminan) | Status saat ini |
 | --- | --- | --- | --- | --- |
 | POC-01 | Environment validation | Membuktikan mesin dapat membangun dan memasang APK | Toolchain terdeteksi; OPPO A60 muncul di `adb devices` (status `device`); perangkat menerima APK | **Sebagian** — build APK lulus, perangkat belum |
-| POC-02 | Discovery | Dua Android saling menemukan tanpa internet | Kedua perangkat mendeteksi peer dan menampilkan identitas lokal | Kode siap ([OSDA LAB](../apps/osda_lab/README.md)), **belum diuji di perangkat** |
+| POC-02 | Discovery | Dua Android saling menemukan tanpa internet | Kedua perangkat mendeteksi peer dan menampilkan identitas lokal | **Sebagian** — `startDiscovery` aktif di OPPO A60 (CPH2631), peer antarperangkat belum diuji |
 | POC-03 | Connection | Koneksi langsung P2P terbentuk | Koneksi established, status terbaca, putus terdeteksi | Kode siap, **belum diuji di perangkat** |
 | POC-04 | Data transfer | Pertukaran data biner tanpa server | Payload kecil terkirim dua arah dengan integritas terjaga | Kode siap, **belum diuji di perangkat** |
 | POC-05 | Audio | Pipeline Opus capture → encode → decode → playback | Audio dapat didengar di perangkat lain; metrik dicatat, bukan dikarang | Belum dimulai |

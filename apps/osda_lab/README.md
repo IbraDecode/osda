@@ -168,6 +168,10 @@ Karena minimal + izin + package semuanya berjalan, masalah bukan di perangkat, i
 
 Sumber: https://developers.google.com/nearby/connections/android/get-started
 
+**Hasil uji `osda-lab-fix-3` di OPPO A60 (CPH2631):** izin `NEARBY_WIFI_DEVICES`, `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, dan `BLUETOOTH_ADVERTISE` diberikan; `startDiscovery` berhasil dengan status `Discovery aktif (P2P_CLUSTER)`. Kapabilitas lokal terbaca: `protocolVersion=1`, `wifiP2p=true`, `wifiAware=false`, `ble=true`, `audio=false`, `backgroundRelayRestricted=true`.
+
+Ini **hanya** membuktikan discovery bisa dimulai pada satu perangkat. Belum ada peer yang ditemukan, belum ada koneksi, dan belum ada transfer data — semua itu memerlukan perangkat Android kedua.
+
 Catatan: `Nearby Connections tersedia` di layar hanya berarti `GoogleApiAvailability` sukses. Itu **bukan** bukti discovery/koneksi berhasil.
 
 Yang ditambahkan di `MainActivity.kt`:

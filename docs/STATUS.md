@@ -26,7 +26,7 @@
 | POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md), [POC-01-REPORT.md](POC-01-REPORT.md) | POC-01..10; POC-01 **sebagian** — build APK lulus, perangkat belum |
 | Source strategy | **Implemented (partial)** | [ADR-0013](adr/0013-source-strategy.md), `README.md` | `IbraDecode/osda` publik (open core) dan `IbraDecode/osda-app` privat sudah dibuat |
 | Actual implementation | **POC code ready** | [OSDA LAB](../apps/osda_lab/README.md) | Kode discovery/koneksi/transfer (POC-02/03/04) ada; 7 unit test JVM lulus; APK lab 2,8 MB |
-| Hardware validation | **Aplikasi terbuka; discovery bertahap lolos izin** | [OSDA LAB](../apps/osda_lab/README.md) | `fix-1` terbuka di CPH2631; `fix-2` hilangkan error 8032 tetapi muncul 8029; `fix-3` tambah `NEARBY_WIFI_DEVICES`, belum dicoba ulang |
+| Hardware validation | **Discovery aktif di 1 perangkat** | [OSDA LAB](../apps/osda_lab/README.md) | Di CPH2631: `fix-1` terbuka, `fix-2` hilangkan error 8032, `fix-3` hilangkan 8029. `startDiscovery` sukses dengan `P2P_CLUSTER`; kapabilitas terbaca (protocol v1, Wi-Fi P2P true, Wi-Fi Aware false, BLE true). Belum ada uji dua perangkat |
 | iPhone | **Belum tersedia** | — | Validasi lintas platform masih tertunda |
 
 Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti teknis baru sebatas build + unit test JVM**. Belum ada bukti komunikasi antarperangkat.
@@ -62,7 +62,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 
 ## 3. Prioritas dan risiko terbuka
 
-**Prioritas saat ini:** menguji APK `osda-lab-fix-3` di OPPO A60 — menyetujui izin "Perangkat di sekitar" (termasuk Wi-Fi), lalu memastikan tombol "Mulai Advertising" dan "Mulai Discovery" tidak lagi mengembalikan `8029 MISSING_PERMISSION_NEARBY_WIFI_DEVICES`. Jika sudah, lanjut ke uji dua perangkat untuk POC-02/03/04. Lihat [README OSDA LAB bagian diagnosa](../apps/osda_lab/README.md). Belum ada klaim discovery/koneksi berhasil.
+**Prioritas saat ini:** mendapatkan **perangkat Android kedua** untuk menyelesaikan POC-02/03/04. Owner sudah mengonfirmasi `startDiscovery` aktif di OPPO A60 (CPH2631) tanpa error izin. Langkah berikutnya: satu HP tekan "Mulai Advertising", HP lain tekan "Mulai Discovery", lalu verifikasi peer tampil dan pesan uji terkirim. Belum ada klaim peer ditemukan / koneksi berhasil sampai uji dua perangkat dilakukan.
 
 | Risiko belum selesai | Dampak | Pemilik |
 | --- | --- | --- |
