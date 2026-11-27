@@ -156,7 +156,13 @@ Owner melaporkan APK OSDA LAB berhasil dipasang di OPPO A60 (Android 14), tetapi
 
 Karena minimal + izin + package semuanya berjalan, masalah bukan di perangkat, izin, target SDK, maupun dependency GMS. Pemeriksaan APK menunjukkan manifest mendeklarasikan `id.osda.lab.osda_lab.MainActivity` (dengan underscore), sedangkan kelas Kotlin sebenarnya berada di `id.osda.lab.osdalab.MainActivity` (tanpa underscore). Android tidak menemukan Activity sehingga aplikasi ditutup sebelum `MainActivity` dibuat — itulah sebabnya handler crash di dalam Activity tidak pernah muncul.
 
-**Perbaikan:** `namespace` dan `applicationId` di `app/build.gradle.kts` disamakan dengan paket kode menjadi `id.osda.lab.osdalab`. Manifest dan DEX kini cocok. APK perbaikan: rilis `osda-lab-fix-1`. **Belum ada klaim bahwa crash sudah teratasi di HP** sampai owner mencobanya.
+**Perbaikan 1:** `namespace` dan `applicationId` di `app/build.gradle.kts` disamakan dengan paket kode menjadi `id.osda.lab.osdalab`. Manifest dan DEX kini cocok. Rilis `osda-lab-fix-1`.
+
+**Hasil uji `osda-lab-fix-1` di OPPO A60 (CPH2631):** aplikasi **berhasil dibuka**. Tombol dan UI tampil. Namun `startAdvertising`/`startDiscovery` gagal dengan `8032: MISSING_PERMISSION_ACCESS_WIFI_STATE`.
+
+**Perbaikan 2:** manifest ditambah `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, dan `ACCESS_COARSE_LOCATION` (maxSdk 30). Rilis `osda-lab-fix-2`. **Masih belum divalidasi di HP** sampai owner mencoba adaptive/discovery lagi.
+
+Catatan: `Nearby Connections tersedia` di layar hanya berarti `GoogleApiAvailability` sukses. Itu **bukan** bukti discovery/koneksi berhasil.
 
 Yang ditambahkan di `MainActivity.kt`:
 

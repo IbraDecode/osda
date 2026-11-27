@@ -26,7 +26,7 @@
 | POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md), [POC-01-REPORT.md](POC-01-REPORT.md) | POC-01..10; POC-01 **sebagian** — build APK lulus, perangkat belum |
 | Source strategy | **Implemented (partial)** | [ADR-0013](adr/0013-source-strategy.md), `README.md` | `IbraDecode/osda` publik (open core) dan `IbraDecode/osda-app` privat sudah dibuat |
 | Actual implementation | **POC code ready** | [OSDA LAB](../apps/osda_lab/README.md) | Kode discovery/koneksi/transfer (POC-02/03/04) ada; 7 unit test JVM lulus; APK lab 2,8 MB |
-| Hardware validation | **Akar crash ditemukan** | [OSDA LAB](../apps/osda_lab/README.md) | Force close disebabkan mismatch package di manifest (`id.osda.lab.osda_lab.MainActivity`) vs kode Kotlin (`id.osda.lab.osdalab.MainActivity`). Sudah diperbaiki; APK `osda-lab-fix-1` **belum dicoba di HP** |
+| Hardware validation | **Aplikasi terbuka; discovery terblokir izin** | [OSDA LAB](../apps/osda_lab/README.md) | `osda-lab-fix-1` berhasil dibuka di OPPO A60 (CPH2631). `startAdvertising`/`startDiscovery` gagal `8032 MISSING_PERMISSION_ACCESS_WIFI_STATE`; izin Wi-Fi ditambahkan di `osda-lab-fix-2`, belum dicoba ulang |
 | iPhone | **Belum tersedia** | — | Validasi lintas platform masih tertunda |
 
 Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti teknis baru sebatas build + unit test JVM**. Belum ada bukti komunikasi antarperangkat.
@@ -62,7 +62,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 
 ## 3. Prioritas dan risiko terbuka
 
-**Prioritas saat ini:** menguji APK perbaikan `osda-lab-fix-1` di OPPO A60. Akar force close sudah ditemukan dan diperbaiki di source (mismatch package manifest vs kode). Setelah owner mengonfirmasi aplikasi bisa dibuka, lanjut ke POC-01 lewat ADB dan POC-02/03/04 dengan dua perangkat. Lihat [README OSDA LAB bagian diagnosa](../apps/osda_lab/README.md). Belum ada klaim POC berhasil.
+**Prioritas saat ini:** menguji APK `osda-lab-fix-2` di OPPO A60 — apakah tombol "Mulai Advertising" dan "Mulai Discovery" sudah tidak mengembalikan `8032 MISSING_PERMISSION_ACCESS_WIFI_STATE`. Jika sudah, lanjut ke uji dua perangkat untuk POC-02/03/04. Lihat [README OSDA LAB bagian diagnosa](../apps/osda_lab/README.md). Belum ada klaim discovery/koneksi berhasil.
 
 | Risiko belum selesai | Dampak | Pemilik |
 | --- | --- | --- |
