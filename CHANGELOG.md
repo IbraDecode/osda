@@ -36,6 +36,7 @@ Semua perubahan signifikan dicatat di sini. Format mengikuti prinsip *Keep a Cha
 
 ### Diperbaiki
 
+- Branch protection `main` diaktifkan dengan status check `validasi-dokumentasi` dan `unit-test-dan-build`.
 - Konfigurasi memori Gradle dipisahkan: batas `MaxMetaspaceSize` hanya di file pengguna lokal (`~/.gradle/gradle.properties`), tidak di repository, karena menyebabkan `OutOfMemoryError: Metaspace` pada CI runner. Workflow `android-lab.yml` sukses pada commit `0526fe1`.
 
 ### Belum dilakukan

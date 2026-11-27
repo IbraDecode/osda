@@ -88,7 +88,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 | 10 | Lisensi dependency (SBOM) diperiksa **dan** kejelasan hukum merek OSDA | SBOM + hasil pengecekan PDKI/kelas merek/domain/nama perusahaan | ☐ 0/1 |
 | 11 | Dokumentasi rilis final lengkap dan disetujui Owner | PRD/ROADMAP/STATUS final + approval tertulis | ☐ 0/1 |
 
-**Total: 2/11 completed.** Dua selesai: (1) toolchain terverifikasi, (2) repo + remote + CI dasar. Item 3 masih belum karena OPPO A60 belum tersambung. Sembilan item lainnya belum selesai karena bukti teknis/perangkat belum tersedia. Branch protection belum diaktifkan dan bukan bagian dari checklist 11 item ini.
+**Total: 2/11 completed.** Dua selesai: (1) toolchain terverifikasi, (2) repo + remote + CI dasar. Branch protection `main` juga sudah aktif (strict checks `validasi-dokumentasi` dan `unit-test-dan-build`). Item 3 masih belum karena OPPO A60 belum tersambung. Sembilan item lainnya belum selesai karena bukti teknis/perangkat belum tersedia.
 
 ---
 
