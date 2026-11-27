@@ -1,0 +1,95 @@
+# STATUS — Papan Status OSDA (Jujur)
+
+| Field | Nilai |
+| --- | --- |
+| Brand | **OSDA** |
+| Produk utama | **OSDA Radio** |
+| Visi | **Stay Connected. Without Internet.** |
+| Status dokumen | Live — diperbarui sesuai kenyataan |
+| Terakhir diperbarui | 2026-11-27 |
+
+> **Aturan papan ini:** status menunjukkan apa yang benar-benar ada, bukan apa yang direncanakan. Tidak ada hasil tes, benchmark, atau klaim kompatibilitas yang ditulis tanpa bukti yang dapat direproduksi. Baca [ENGINEERING_DIRECTIVE.md](ENGINEERING_DIRECTIVE.md) sebelum mengubah status.
+
+---
+
+## 1. Papan status area
+
+| Area | Status | Artefak / bukti | Catatan |
+| --- | --- | --- | --- |
+| Product vision | **Defined** | [PRD.md](PRD.md) | Visi dan tagline final; batasan keselamatan tercatat |
+| PRD | **Drafted** | [PRD.md](PRD.md) | Menunggu tinjauan owner, Architect, Security |
+| Architecture | **Proposed** | [ADR](adr/README.md), (`docs/ARCHITECTURE.md` disusun pihak lain) | Belum ada validasi implementasi |
+| ADR | **15 decisions** | [ADR README](adr/README.md) | 001–015; sebagian Accepted, POC, Research, Proposed, Future, Deferred |
+| Hardware analysis | **Researched** | [RESEARCH_DOSSIER.md](RESEARCH_DOSSIER.md) | Analisis literatur OPPO A60/iOS; pengujian perangkat belum |
+| Repo structure | **Defined** | `README.md` struktur direktori | Folder ada; repo GitHub sedang dibuat Engineering Lead |
+| AI team | **Defined** | [AI_TEAM.md](AI_TEAM.md) | 10 agen + Project Owner; aturan kolaborasi disepakati |
+| POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md) | POC-01..10; POC-01 **belum dijalankan** |
+| Source strategy | **Proposed** | [ADR-0013](adr/README.md), `README.md` | Open core disetujui sebagai ADR; implementasi repositori menyusul |
+| Actual implementation | **Not started** | — | Belum ada kode aplikasi, belum ada APK, belum ada build |
+| Hardware validation | **Pending** | — | OPPO A60 belum tersambung via ADB; iPhone belum tersedia |
+
+Ringkasan: dokumentasi dan keputusan sudah ada; **bukti teknis belum ada sama sekali**.
+
+---
+
+## 2. Environment aktual (hasil pemeriksaan, bukan asumsi)
+
+| Item | Kondisi nyata |
+| --- | --- |
+| Sistem operasi | **AlmaLinux 9.7**, x86_64 — gunakan `dnf`, bukan `apt` |
+| Git | 2.47.3 |
+| GitHub CLI | 2.103.3, login sebagai **IbraDecode** |
+| Identitas Git | Ibra Ramdan `<ibradecode@gmail.com>` |
+| Flutter / Dart | Belum terdeteksi |
+| Java / JDK | Belum terdeteksi |
+| Android SDK / `adb` / `sdkmanager` | Belum terdeteksi |
+| VS Code / Android Studio | Belum terdeteksi |
+| OPPO A60 (Android 14 / ColorOS 14) | Belum tersambung via ADB |
+| iPhone | Belum tersedia |
+| macOS + Xcode | Tidak ada; build/signing iOS native belum memungkinkan |
+| Repository GitHub | **Sedang dibuat oleh Engineering Lead** |
+| POC-01 | **Belum dijalankan** |
+
+---
+
+## 3. Prioritas dan risiko terbuka
+
+**Prioritas saat ini:** OSDA LAB — **POC-01 (validasi environment)**, bukan aplikasi lengkap. Lihat [POC_PLAN.md](POC_PLAN.md) bagian 2.
+
+| Risiko belum selesai | Dampak | Pemilik |
+| --- | --- | --- |
+| Kompatibilitas Nearby Connections lintas perangkat | Discovery bisa gagal pada hardware tertentu | Android / Networking Agent |
+| PTT/relay saat aplikasi di background | Fitur suara bisa berhenti saat layar mati | Audio / Networking Agent |
+| Kelayakan multi-hop mesh | Cakupan OSDA Mesh bisa dipangkas | Architect / Networking Agent |
+| Ketersediaan merek OSDA secara hukum | Nama bisa perlu disesuaikan (cek PDKI, kelas merek, domain, nama perusahaan) | Research Agent / Owner |
+
+---
+
+## 4. Release checklist — **0 dari 11 selesai**
+
+| # | Item checklist | Bukti yang dibutuhkan | Status |
+| --- | --- | --- | --- |
+| 1 | Toolchain terverifikasi (Flutter, Java, `adb`, `sdkmanager`) di AlmaLinux 9.7 | Output `flutter doctor -v`, `flutter --version`, `java -version`, `adb version` | ☐ 0/1 |
+| 2 | Repo GitHub aktif, remote terhubung, CI dasar berjalan | Tautan repo + output CI (repo sedang dibuat Engineering Lead) | ☐ 0/1 |
+| 3 | POC-01 lulus: OPPO A60 muncul di `adb devices` dan menerima APK | Output `adb devices` + `adb install` | ☐ 0/1 |
+| 4 | Discovery & koneksi dua Android terverifikasi (POC-02/03) | Log uji dua perangkat | ☐ 0/1 |
+| 5 | Pairing QR + fingerprint + identitas perangkat terverifikasi (POC-07) | Log pairing positif & negatif, tinjauan Security | ☐ 0/1 |
+| 6 | PTT foreground & benchmark audio terdokumentasi (POC-05/06) | Log audio dengan angka hasil ukur, bukan perkiraan | ☐ 0/1 |
+| 7 | E2EE, kunci perangkat, dan rotasi/pencabutan ditinjau Security | Review tertulis Security Agent | ☐ 0/1 |
+| 8 | Versi protokol & negosiasi kapabilitas diuji antarperangkat | Log kompatibilitas & penolakan versi | ☐ 0/1 |
+| 9 | Uji stabilitas, pemulihan koneksi, dan baterai selesai (POC-10) | Laporan dengan data terukur | ☐ 0/1 |
+| 10 | Lisensi dependency (SBOM) diperiksa **dan** kejelasan hukum merek OSDA | SBOM + hasil pengecekan PDKI/kelas merek/domain/nama perusahaan | ☐ 0/1 |
+| 11 | Dokumentasi rilis final lengkap dan disetujui Owner | PRD/ROADMAP/STATUS final + approval tertulis | ☐ 0/1 |
+
+**Total: 0/11 completed.** Tidak ada item yang ditandai selesai karena tidak ada bukti yang tersedia.
+
+---
+
+## 5. Aturan pembaruan
+
+1. Documentation Agent memperbarui file ini setelah menerima laporan deliverable 8 butir yang disetujui.
+2. Status boleh berubah hanya jika ada artefak/bukti yang dapat direproduksi.
+3. Jika sebuah POC gagal, tulis status `Terblokir` atau `Sebagian` beserta alasan — jangan kembali ke "Not started" untuk menyembunyikan kegagalan.
+4. Klaim "offline", "lintas platform", "background", dan "mesh" baru boleh ditulis setelah diuji, bukan sejak direncanakan.
+
+Dokumen terkait: [PRD.md](PRD.md), [ROADMAP.md](ROADMAP.md), [SECURITY.md](SECURITY.md), [ENGINEERING_DIRECTIVE.md](ENGINEERING_DIRECTIVE.md), [AI_TEAM.md](AI_TEAM.md), [POC_PLAN.md](POC_PLAN.md), [RESEARCH_DOSSIER.md](RESEARCH_DOSSIER.md).

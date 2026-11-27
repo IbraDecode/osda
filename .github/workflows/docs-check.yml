@@ -1,0 +1,23 @@
+name: Validasi Dokumentasi
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validasi-dokumentasi:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil repository
+        uses: actions/checkout@v4
+
+      - name: Periksa struktur dan tautan internal
+        run: bash tools/scripts/check-docs.sh
+
+      # TODO(OSDA-001): tambahkan job build Flutter/Android setelah toolchain
+      # tersedia dan POC-01 lulus di mesin pengembangan. Jangan mengaktifkan
+      # job build sebelum perangkat dan SDK benar-benar tersedia.

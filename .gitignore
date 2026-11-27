@@ -1,0 +1,53 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+*.freezed.dart
+*.g.dart
+coverage/
+
+# Android / Gradle
+.gradle/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# iOS / Xcode
+ios/.symlinks/
+ios/Pods/
+ios/Runner.xcworkspace/xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# Rust (ditunda, tapi disiapkan)
+target/
+Cargo.lock
+
+# Lingkungan & rahasia
+.env
+.env.*
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+**/secrets/**
+
+# Sistem & editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
+!.vscode/extensions.json
+
+# Log & hasil uji
+*.log
+test-results/
+benchmark-results/
