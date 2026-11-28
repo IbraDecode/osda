@@ -335,8 +335,13 @@ class OsdaAudioEngine(
 
     private fun salin(buffer: ByteBuffer?): ByteArray? {
         if (buffer == null) return null
-        val hasil = ByteArray(buffer.remaining())
-        buffer.get(hasil)
+        // MediaCodec kadang mengembalikan ByteBuffer dengan posisi di akhir.
+        // duplicate()+clear() menjamin seluruh isi csd0/csd1 tersalin,
+        // bukan hanya `remaining()` yang bisa bernilai 0.
+        val salinan = buffer.duplicate()
+        salinan.clear()
+        val hasil = ByteArray(salinan.remaining())
+        salinan.get(hasil)
         return hasil
     }
 
@@ -763,6 +768,19 @@ class OsdaAudioEngine(
                                 enc.releaseOutputBuffer(keluar, false)
                             }
                         }
+                    }
+                }
+                // INFO_OUTPUT_FORMAT_CHANGED bisa muncul setelah frame terakhir.
+                // Drain sekali lagi dengan timeout agar csd0/csd1 tidak terlewat.
+                while (true) {
+                    when (val keluar = enc.dequeueOutputBuffer(info, 50_000L)) {
+                        MediaCodec.INFO_TRY_AGAIN_LATER -> break
+                        MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            val f = enc.outputFormat
+                            c0 = if (f.containsKey("csd0")) salin(f.getByteBuffer("csd0")) else c0
+                            c1 = if (f.containsKey("csd1")) salin(f.getByteBuffer("csd1")) else c1
+                        }
+                        else -> if (keluar >= 0) enc.releaseOutputBuffer(keluar, false)
                     }
                 }
                 onLog(
