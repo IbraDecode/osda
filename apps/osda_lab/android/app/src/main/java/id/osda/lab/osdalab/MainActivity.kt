@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -45,6 +47,7 @@ class MainActivity : Activity() {
         private const val TAG_CRASH = "OSDA_CRASH"
         private const val NAMA_FILE_CRASH = "crash.txt"
         private const val KODE_IZIN = 42
+        private const val KODE_IZIN_AUDIO = 43
         private const val PREFS = "osda_lab_prefs"
         private const val KUNCI_ID = "device_id"
         const val MATCH_PARENT = ViewGroup.LayoutParams.MATCH_PARENT
@@ -114,12 +117,20 @@ class MainActivity : Activity() {
     private var tombolDiscovery: Button? = null
     private var tombolHentikan: Button? = null
     private var tombolKirim: Button? = null
+    private var tombolPtt: Button? = null
     private var statusTransport: TextView? = null
+    private var statusPtt: TextView? = null
+    private var audio: OsdaAudioEngine? = null
 
     private val peerTerhubung = mutableSetOf<String>()
     private val tombolPeer = mutableMapOf<String, Button>()
     private var peerTerakhir: String? = null
     private var urutanPesan = 1L
+
+    // Floor control SANGAT sederhana: satu pengirim aktif per aplikasi saja.
+    // Tidak ada koordinasi antarperangkat → tabrakan PTT masih bisa terjadi.
+    private var pttAktif = false
+    private var hitunganAudioDiterima = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -140,6 +151,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (pttAktif) hentikanPtt()
+        audio?.stop()
+        audio = null
         transport?.stop()
         transport = null
         super.onDestroy()
@@ -151,11 +165,14 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != KODE_IZIN) return
+        if (requestCode != KODE_IZIN && requestCode != KODE_IZIN_AUDIO) return
         val hasil = permissions.indices.joinToString(", ") { index ->
             "${permissions[index]}=${if (grantResults.getOrNull(index) == PackageManager.PERMISSION_GRANTED) "diberikan" else "ditolak"}"
         }
         tambahLog("Hasil izin: $hasil")
+        if (requestCode == KODE_IZIN_AUDIO && !izinAudioDiberikan()) {
+            statusPtt?.text = "RECORD_AUDIO ditolak; PTT tidak dapat dipakai"
+        }
     }
 
     /** Inisialisasi normal, dipanggil setelah laporan crash dibaca/dihapus. */
@@ -214,6 +231,10 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         try {
                             val envelope = OsdaEnvelope.decode(packet)
+                            if (envelope.type == OsdaMessageType.VOICE) {
+                                terimaPaketVoice(envelope)
+                                return@runOnUiThread
+                            }
                             val isi = if (envelope.type == OsdaMessageType.MESSAGE) {
                                 String(envelope.payload, UTF_8)
                             } else {
@@ -230,6 +251,25 @@ class MainActivity : Activity() {
                     runOnUiThread { tambahLog(message) }
                 }
             })
+
+            // POC-05/06: engine dibuat setelah transport siap. Kode audio belum
+            // pernah diuji di HP, jadi kegagalan inisialisasi hanya dicatat.
+            val mesinAudio = OsdaAudioEngine(
+                pengirimId = idPerangkat,
+                onPaket = { paket -> kirimPaketVoice(paket) },
+                onLog = { pesan -> runOnUiThread { tambahLog(pesan) } }
+            )
+            audio = mesinAudio
+            try {
+                mesinAudio.startPlayback()
+            } catch (e: Throwable) {
+                tambahLog(
+                    "Pemuatan pipeline audio gagal (belum diuji di perangkat): " +
+                        "${e.javaClass.simpleName}: ${e.message}"
+                )
+            }
+            tambahLog("Kode audio/PTT tersedia, BELUM diuji di perangkat dan BELUM enkripsi.")
+
             statusTransport?.text = "Nearby Connections tersedia; belum divalidasi di perangkat."
         } catch (e: Throwable) {
             // Termasuk NoClassDefFoundError/ExceptionInInitializerError dari Play Services.
@@ -367,8 +407,8 @@ class MainActivity : Activity() {
             text = "Mulai Advertising"
             isAllCaps = false
             setOnClickListener {
-                if (!izinDiberikan()) {
-                    mintaIzin()
+                if (!izinNearbyDiberikan()) {
+                    mintaIzinNearby()
                     return@setOnClickListener
                 }
                 denganTransport { it.advertise() }
@@ -378,8 +418,8 @@ class MainActivity : Activity() {
             text = "Mulai Discovery"
             isAllCaps = false
             setOnClickListener {
-                if (!izinDiberikan()) {
-                    mintaIzin()
+                if (!izinNearbyDiberikan()) {
+                    mintaIzinNearby()
                     return@setOnClickListener
                 }
                 denganTransport { it.discover() }
@@ -389,6 +429,7 @@ class MainActivity : Activity() {
             text = "Hentikan"
             isAllCaps = false
             setOnClickListener {
+                if (pttAktif) hentikanPtt()
                 denganTransport { it.stop() }
                 peerTerhubung.clear()
                 peerTerakhir = null
@@ -415,6 +456,43 @@ class MainActivity : Activity() {
         }
         root.addView(tombolKirim, parameterWrap())
 
+        // POC-06: tahan untuk bicara. Tombol dikunci saat transmit (floor control lokal).
+        tombolPtt = Button(this).apply {
+            text = "TEKAN UNTUK BICARA"
+            isAllCaps = false
+            setOnTouchListener { _: View, event: MotionEvent ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        mulaiPtt()
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        hentikanPtt()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+        root.addView(tombolPtt, parameterWrap())
+
+        statusPtt = TextView(this).apply {
+            text = "PTT: belum diuji di perangkat; koordinasi antarperangkat belum ada."
+            textSize = 13f
+        }
+        root.addView(statusPtt, parameterWrap())
+
+        // Pengaman: bila tombol PTT dinonaktifkan saat transmit, ACTION_UP bisa
+        // tidak sampai ke tombol itu. Root tetap melepaskan PTT bila perlu.
+        root.setOnTouchListener { _: View, event: MotionEvent ->
+            if (pttAktif &&
+                (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL)
+            ) {
+                hentikanPtt()
+            }
+            false
+        }
+
         logContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         logScroll = ScrollView(this).apply {
             addView(logContainer, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -439,6 +517,7 @@ class MainActivity : Activity() {
         tombolHentikan?.isEnabled = false
         tombolKirim?.isEnabled = false
         editPesan?.isEnabled = false
+        tombolPtt?.isEnabled = false
     }
 
     private fun kirimPesanUji() {
@@ -452,11 +531,8 @@ class MainActivity : Activity() {
             tambahLog("Transport Nearby belum siap; pesan tidak dikirim.")
             return
         }
-        val target = peerTerhubung.firstOrNull { it == peerTerakhir } ?: peerTerhubung.firstOrNull()
-        if (target == null) {
-            tambahLog("Belum ada peer terhubung. Tekan tombol 'Hubungkan ke ...' terlebih dahulu.")
-            return
-        }
+        val target = peerTujuan()
+        if (target == null) return
         val paket = OsdaEnvelope(
             type = OsdaMessageType.MESSAGE,
             senderId = aktif.localDeviceId,
@@ -466,6 +542,113 @@ class MainActivity : Activity() {
         ).encode()
         aktif.send(target, paket)
         tambahLog("Mengirim ke $target: $teks")
+    }
+
+    /** Pilih peer terakhir yang terhubung — sama seperti perilaku tombol Kirim. */
+    private fun peerTujuan(): String? {
+        val target = peerTerhubung.firstOrNull { it == peerTerakhir } ?: peerTerhubung.firstOrNull()
+        if (target == null) {
+            tambahLog("Belum ada peer terhubung. Tekan tombol 'Hubungkan ke ...' terlebih dahulu.")
+        }
+        return target
+    }
+
+    /** Callback engine audio: envelope VOICE dikirim lewat transport yang sudah terbukti. */
+    private fun kirimPaketVoice(paket: ByteArray) {
+        val aktif = transport ?: return
+        if (peerTerhubung.isEmpty()) return // jangan membanjiri log kalau peer putus saat bicara
+        val target = peerTerhubung.firstOrNull { it == peerTerakhir } ?: peerTerhubung.firstOrNull()
+            ?: return
+        aktif.send(target, paket)
+    }
+
+    /** Sinyal kontrol PTT = envelope VOICE berisi satu byte penanda. */
+    private fun kirimKontrolVoice(jenis: Byte) {
+        val aktif = transport ?: return
+        val target = peerTujuan() ?: return
+        val paket = OsdaEnvelope(
+            type = OsdaMessageType.VOICE,
+            senderId = aktif.localDeviceId,
+            payload = OsdaVoice.kontrol(jenis),
+            sequenceNumber = urutanPesan++,
+            timestamp = System.currentTimeMillis(),
+            hopLimit = 0
+        ).encode()
+        aktif.send(target, paket)
+    }
+
+    /** Terima payload VOICE; isi audio TIDAK pernah dicetak ke log. */
+    private fun terimaPaketVoice(envelope: OsdaEnvelope) {
+        when (envelope.payload.firstOrNull()) {
+            OsdaVoice.AUDIO -> {
+                audio?.enqueueVoicePacket(envelope)
+                hitunganAudioDiterima++
+                if (hitunganAudioDiterima % 50L == 0L) {
+                    val ringkas = audio?.statistikJitter().orEmpty()
+                    tambahLog(
+                        "Audio dari ${envelope.senderId}: seq=${envelope.sequenceNumber}, " +
+                            "${envelope.payload.size - 1} byte. $ringkas"
+                    )
+                }
+            }
+            OsdaVoice.KONFIG -> {
+                val konf = OsdaVoice.parseKonfigurasi(envelope.payload)
+                if (konf != null) {
+                    audio?.terimaKonfigurasi(konf.csd0, konf.csd1)
+                    tambahLog("Konfigurasi Opus diterima dari ${envelope.senderId}.")
+                } else {
+                    tambahLog("Konfigurasi Opus tidak sah dari ${envelope.senderId}.")
+                }
+            }
+            OsdaVoice.PTT_REQUEST -> {
+                statusPtt?.text = "Peer ${envelope.senderId} mulai bicara (tanpa floor control lintas perangkat)"
+                tambahLog("PTT_REQUEST dari ${envelope.senderId}; koordinasi antarperangkat belum ada.")
+            }
+            OsdaVoice.PTT_RELEASE -> {
+                statusPtt?.text = "Peer ${envelope.senderId} selesai bicara."
+                tambahLog("PTT_RELEASE dari ${envelope.senderId}.")
+            }
+            else -> tambahLog("Payload VOICE tidak dikenali dari ${envelope.senderId}.")
+        }
+    }
+
+    private fun mulaiPtt() {
+        if (pttAktif) return // floor control lokal: hanya satu pengirim aktif per aplikasi
+        if (!izinAudioDiberikan()) {
+            tambahLog("Meminta izin RECORD_AUDIO untuk PTT...")
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), KODE_IZIN_AUDIO)
+            return
+        }
+        if (transport == null) {
+            tambahLog("Transport Nearby belum siap; PTT tidak dimulai.")
+            return
+        }
+        if (peerTujuan() == null) return
+        val mesin = audio
+        if (mesin == null) {
+            tambahLog("Engine audio belum siap; PTT tidak dimulai.")
+            return
+        }
+
+        pttAktif = true
+        tombolPtt?.isEnabled = false
+        tombolPtt?.text = "SEDANG BERBICARA..."
+        statusPtt?.text = "Anda sedang bicara; lepaskan tombol untuk selesai."
+        kirimKontrolVoice(OsdaVoice.PTT_REQUEST)
+        if (!mesin.startCapture()) {
+            hentikanPtt()
+            tambahLog("Tangkap audio gagal dimulai; PTT dibatalkan.")
+        }
+    }
+
+    private fun hentikanPtt() {
+        if (!pttAktif) return
+        pttAktif = false
+        audio?.stopCapture()
+        kirimKontrolVoice(OsdaVoice.PTT_RELEASE)
+        tombolPtt?.isEnabled = true
+        tombolPtt?.text = "TEKAN UNTUK BICARA"
+        statusPtt?.text = "PTT siap; BELUM diuji di perangkat, tanpa floor control lintas perangkat."
     }
 
     private fun tambahTombolHubungkan(peer: PeerInfo) {
@@ -501,12 +684,23 @@ class MainActivity : Activity() {
     }
 
     /**
+     * Gabungan semua izin yang dipakai laboratorium: Nearby (POC-02/03/04)
+     * ditambah RECORD_AUDIO untuk PTT (POC-06).
+     *
+     * PENTING: tombol Advertising/Discovery yang sudah terbukti di perangkat
+     * tetap memakai [izinNearbyDibutuhkan] saja. Mic TIDAK ikut diminta di sana,
+     * supaya perilaku lama tidak berubah. RECORD_AUDIO hanya diminta saat PTT.
+     */
+    private fun izinDibutuhkan(): Array<String> =
+        izinNearbyDibutuhkan() + Manifest.permission.RECORD_AUDIO
+
+    /**
      * Mengikuti panduan resmi Google untuk Nearby Connections:
      * - API 33+ : NEARBY_WIFI_DEVICES + Bluetooth modern.
      * - API 31-32: Bluetooth modern + lokasi kasar.
-     * - API <=30 : lokasi kasar ( Bluetooth lama diberikan saat install).
+     * - API <=30 : lokasi kasar (Bluetooth lama diberikan saat install).
      */
-    private fun izinDibutuhkan(): Array<String> {
+    private fun izinNearbyDibutuhkan(): Array<String> {
         val daftar = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             daftar.add(Manifest.permission.NEARBY_WIFI_DEVICES)
@@ -522,14 +716,19 @@ class MainActivity : Activity() {
         return daftar.toTypedArray()
     }
 
-    private fun izinDiberikan(): Boolean = izinDibutuhkan().all {
-        checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
-    }
+    private fun izinDiberikan(): Boolean = izinDibutuhkan().all { sudahDiberikan(it) }
 
-    private fun mintaIzin() {
-        if (!izinDiberikan()) {
+    private fun izinNearbyDiberikan(): Boolean = izinNearbyDibutuhkan().all { sudahDiberikan(it) }
+
+    private fun izinAudioDiberikan(): Boolean = sudahDiberikan(Manifest.permission.RECORD_AUDIO)
+
+    private fun sudahDiberikan(izin: String): Boolean =
+        checkSelfPermission(izin) == PackageManager.PERMISSION_GRANTED
+
+    private fun mintaIzinNearby() {
+        if (!izinNearbyDiberikan()) {
             tambahLog("Meminta izin Bluetooth/lokasi yang diperlukan Nearby...")
-            requestPermissions(izinDibutuhkan(), KODE_IZIN)
+            requestPermissions(izinNearbyDibutuhkan(), KODE_IZIN)
         }
     }
 

@@ -57,6 +57,13 @@ Semua perubahan signifikan dicatat di sini. Format mengikuti prinsip *Keep a Cha
 - **2026-11-28 (uji ulang):** Mode Pesawat, data seluler mati, Wi-Fi tidak terhubung router, Bluetooth/Wi-Fi aktif → **peer ketemu, connected, pesan `halo offline` diterima**. Ini bukti nyata pertama klaim komunikasi tanpa internet untuk pesan teks dasar.
 - Belum ada pengukuran latency/throughput/baterai, dan belum ada bukti offline untuk audio/PTT, grup, relay, atau background.
 
+### Ditambahkan (POC-05/06 — kode, belum diuji audio)
+
+- `OsdaAudioEngine`: pipeline Opus via MediaCodec, AudioRecord 16 kHz mono 20 ms, jitter buffer, dan AudioTrack low-latency.
+- `OsdaJitterBuffer` murni Kotlin dengan dedup, urutan, dan counter late/drop/gap.
+- Tombol PTT "TEKAN UNTUK BICARA" dengan floor control lokal dan izin `RECORD_AUDIO`.
+- 7 unit test jitter buffer; total 14 unit test JVM lulus. APK `osda-lab-audio-1` berhasil dibangun.
+
 ### Belum dilakukan
 
 - Implementasi kode aplikasi OSDA.

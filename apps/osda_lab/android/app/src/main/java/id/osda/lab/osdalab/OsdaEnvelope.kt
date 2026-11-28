@@ -45,6 +45,7 @@ private fun ByteBuffer.getStringTeks(namaField: String): String {
 /** Jenis pesan yang dipakai POC. Angka mengikuti daftar konseptual OSP v1. */
 object OsdaMessageType {
     const val CONNECTION = 2 // dipakai untuk HELLO/capabilities pada POC ini
+    const val VOICE = 4 // paket audio/PTT POC-05/06 (belum enkripsi)
     const val MESSAGE = 5 // pesan teks uji POC-04
 }
 

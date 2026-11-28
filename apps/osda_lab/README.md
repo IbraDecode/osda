@@ -1,4 +1,4 @@
-# OSDA LAB — Android Native (POC-02/03/04)
+# OSDA LAB — Android Native (POC-02/03/04/05/06)
 
 **Engineering Prototype — BUKAN produk konsumen.**
 
@@ -12,7 +12,9 @@ Laboratorium ini memvalidasi teknologi **sebelum** diintegrasikan ke OSDA Radio.
 | 02 | Device discovery | Diimplementasikan (advertising + discovery Nearby) | **BERHASIL** — peer ditemukan di 2 Android (2026-11-28) |
 | 03 | Koneksi P2P | Diimplementasikan (request → accept → status) | **BERHASIL** — koneksi terbentuk lewat Wi-Fi |
 | 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **BERHASIL TANPA INTERNET** — pesan `halo offline` diterima dalam Mode Pesawat |
-| 05–10 | Audio, PTT, keamanan, grup, relay, stabilitas | Belum ada di laboratorium ini | Belum dimulai |
+| 05 | Pipeline audio Opus (capture → encode → jitter → decode → playback) | Diimplementasikan; unit test JVM jitter buffer lulus | **BELUM DIUJI** — tidak ada uji audio di HP |
+| 06 | Push-to-talk (PTT) + floor control lokal | Diimplementasikan (tombol "TEKAN UNTUK BICARA") | **BELUM DIUJI** — koordinasi antarperangkat belum ada |
+| 07–10 | Keamanan, grup, relay, stabilitas | Belum ada di laboratorium ini | Belum dimulai |
 
 > **Hasil perangkat (2026-11-28):** setelah perbaikan package name dan izin Nearby, owner menguji dua HP Android: **peer ditemukan, koneksi terbentuk, dan pesan uji diterima lewat Wi-Fi**. Uji pertama masih dengan internet menyala. **Uji ulang dalam Mode Pesawat** (Wi-Fi + Bluetooth tetap aktif, data seluler mati, Wi-Fi tidak terhubung ke router) juga **berhasil**: pesan `halo offline` diterima. Ini adalah bukti nyata pertama untuk klaim *Stay Connected. Without Internet.* — **khusus pertukaran pesan teks dasar**. Belum ada bukti offline untuk audio/PTT, grup, relay, atau background. Belum ada angka latency/throughput/baterai. Enkripsi dan protobuf final juga belum ada.
 
@@ -31,6 +33,13 @@ NearbyTransport.kt  Adapter Google Nearby Connections (ADR-0004)
       │
       ▼
 OsdaEnvelope.kt     Kodek OSP v1 SEMENTARA, murni Kotlin/JVM, bisa di-unit-test
+       ▲
+       └── dipakai juga oleh OsdaAudioEngine untuk envelope VOICE
+
+OsdaAudioEngine.kt  Pipeline audio Opus POC-05/06 (capture → encode → decode → playback)
+       │
+       ▼
+OsdaJitterBuffer.kt  Murni Kotlin/JVM, di-unit-test terpisah (tanpa Android)
 ```
 
 Kontrak `OsdaTransport` mencakup `discover()`, `advertise()`, `connect(peerId)`, `disconnect(peerId)`, `send(peerId, packet)`, `stop()`, serta callback `onPeerFound`, `onConnectionState`, `onPacket` (dan `onStatus` untuk log). `PeerInfo` dan `DeviceCapabilities` tidak menyimpan tipe API vendor.
@@ -99,6 +108,35 @@ Perintah dijalankan dari `/root/osda/apps/osda_lab/android` dengan `JAVA_HOME`, 
 | 3 | `./gradlew :app:testDebugUnitTest --no-daemon` | `OsdaEnvelopeTest > tolakPanjangPayloadMelebihiBatas FAILED / java.nio.BufferOverflowException at OsdaEnvelopeTest.kt:131`; `7 tests completed, 1 failed` → `BUILD FAILED in 26s` (perbaikan: buffer uji 64 → 128 byte) | 1 |
 | 4 | `./gradlew :app:testDebugUnitTest --no-daemon` | `> Task :app:testDebugUnitTest` lalu `BUILD SUCCESSFUL in 15s`; XML: `tests="7" skipped="0" failures="0" errors="0"` | 0 |
 | 5 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug` lalu `BUILD SUCCESSFUL in 36s`; APK: `app/build/outputs/apk/debug/app-debug.apk` (2,8 MB) | 0 |
+
+### Verifikasi POC-05/06 (2026-11-28, dijalankan ulang dengan `--rerun-tasks`)
+
+Output asli diringkas berikut. Keduanya dijalankan dari
+`/root/osda/apps/osda_lab/android` dengan variabel environment seperti di atas.
+
+| # | Perintah | Hasil asli | Exit code |
+| --- | --- | --- | --- |
+| 1 | `./gradlew :app:testDebugUnitTest --no-daemon --rerun-tasks` | `> Task :app:testDebugUnitTest`, `BUILD SUCCESSFUL in 25s`, `24 actionable tasks: 24 executed`. XML: `OsdaAudioTest tests="7" skipped="0" failures="0" errors="0"` dan `OsdaEnvelopeTest tests="7" skipped="0" failures="0" errors="0"` → **14 test, 0 gagal, 0 error** | 0 |
+| 2 | `./gradlew :app:assembleDebug --no-daemon --rerun-tasks` | `> Task :app:assembleDebug`, `BUILD SUCCESSFUL in 30s`, `34 actionable tasks: 34 executed` | 0 |
+
+Sebelum iterasi terakhir, percobaan pertama unit test gagal dengan 3 kegagalan
+(`duplikatDitolakDanDihitung`, `gapDihitungSaatNomorTerlewatDanPlcMelewatinya`,
+`frameKedaluwarsaDibuangDanTidakDiputarUlang`); semuanya berupa ekspektasi test
+yang salah terhadap jam yang disuntik, lalu diperbaiki di `OsdaAudioTest.kt`.
+
+APK hasil verifikasi: `app/build/outputs/apk/debug/app-debug.apk`
+
+```text
+Ukuran: 2940982 byte
+SHA-256: a8e716ac8acb9750bc2772ef93a59fd739532a6161442b7ddb0843c0066b01ab
+```
+
+Peringatan kompilasi yang masih muncul: `INFO_OUTPUT_BUFFERS_CHANGED` deprecated
+(pada API 36) di dua tempat di `OsdaAudioEngine.kt`, dan peringatan plugin Kotlin
+AGP 9 seperti sebelumnya. Keduanya bukan kegagalan build.
+
+Ini **hanya** membuktikan kompilasi dan 14 unit test JVM. **Tidak ada uji audio/
+PTT di perangkat**, jadi POC-05/06 belum dinyatakan berhasil.
 
 **Verifikasi independen (QA):** perintah `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` dijalankan ulang oleh QA Agent menghasilkan `BUILD SUCCESSFUL in 9s`, `7 tests / 0 failures / 0 errors`, dan APK 2,8 MB. GitHub Actions `OSDA LAB — Unit Test & Build APK` juga **sukses** pada commit `0526fe1` (run `46078697054`). Ini hanya membuktikan kompilasi dan unit test JVM, **bukan** pengujian perangkat.
 
@@ -214,7 +252,87 @@ Hasil ini hanya membuktikan kompilasi dan 7 unit test JVM. **APK belum dicoba la
 
 ---
 
-## 5. Keterbatasan yang wajib diingat
+## 5. POC-05/06 Audio & PTT — kode ada, BELUM diuji di perangkat
+
+Status jujur: bagian ini hanya **implementasi POC**. Tidak ada satu pun uji audio
+atau PTT di HP sampai dokumen ini ditulis. Jangan mengira "build lulus" berarti
+suara terdengar. Konfirmasi akhir harus datang dari dua perangkat nyata.
+
+### 5.1 Spesifikasi eksperimen
+
+| Item | Nilai / keputusan |
+| --- | --- |
+| Codec | Opus melalui `MediaCodec` (`MIMETYPE_AUDIO_OPUS`, API 21+), sesuai ADR-0007 |
+| Sample rate | 16000 Hz, mono (`CHANNEL_IN_MONO` / `CHANNEL_OUT_MONO`) |
+| Frame | 20 ms = 320 sampel = 640 byte PCM 16-bit |
+| Bitrate | 24000 bit/s (~24 kbps), konfigurasi awal eksperimen |
+| Arah | Half-duplex PTT; hanya satu pengirim aktif per aplikasi |
+| Capture | `AudioRecord` dari MIC → PCM 16-bit → encoder Opus |
+| Playback | decoder Opus → `AudioTrack` `MODE_STREAM`, `USAGE_VOICE_COMMUNICATION`, low-latency pada API 26+ |
+| Envelope | `OsdaMessageType.VOICE = 4`, `hop_limit = 0`, memakai `sequence_number` dan `timestamp` OSP v1 |
+| Jitter buffer | maksimal 40 frame, usia maksimal 120 ms (6 frame), dedup dan urutan menurut `sequence_number` |
+| PLC | PLC sederhana: diam maksimal 10 frame (200 ms), lalu berhenti menyisipkan diam; bukan PLC Opus asli |
+| Enkripsi | **Tidak ada** (ADR-0010: jangan membuat kriptografi sendiri) |
+
+Tahapan mengikuti ADR-0008 dan sengaja dipisah:
+`capture → encode → envelope VOICE → transport → jitter buffer → decode → playback`.
+
+### 5.2 Payload VOICE sementara
+
+Karena protobuf final (ADR-0009) belum diputuskan, payload envelope `VOICE`
+mempakai satu byte penanda di awal:
+
+| Byte pertama | Arti |
+| --- | --- |
+| `1` | `PTT_REQUEST` (PTT ditekan) |
+| `2` | `PTT_RELEASE` (PTT dilepas) |
+| `3` | konfigurasi decoder: `[3][2 byte panjang csd0][csd0][csd1 opsional]` |
+| `16` | paket Opus mentah; sisanya adalah byte packet |
+
+`csd0`/`csd1` diambil dari `INFO_OUTPUT_FORMAT_CHANGED` encoder dan dikirim ke
+peer sebelum/bersamaan dengan audio. Bila konfigurasi datang setelah decoder
+berjalan, engine menyuntiknya sebagai buffer `BUFFER_FLAG_CODEC_CONFIG`.
+
+Enkripsi **belum** ada: ini bukan format final dan jangan dipakai untuk data sensitif.
+
+### 5.3 Cara uji dua HP (belum dilakukan di mesin ini)
+
+1. Pasang APK debug yang sama di dua Android (`adb install -r app-debug.apk`).
+2. Berikan izin Nearby saat diminta. Jalankan **Mulai Advertising** di HP A dan
+   **Mulai Discovery** di HP B, lalu **Hubungkan ke ...** di salah satu HP.
+3. Pastikan pesan teks uji masih bisa dikirim diterima — ini mengonfirmasi
+   transport lama tidak rusak.
+4. Di HP A, tekan dan tahan **TEKAN UNTUK BICARA**. Izin `RECORD_AUDIO` akan
+   diminta pada pemakaian pertama. HP B seharusnya mencatat `PTT_REQUEST`.
+5. Lepaskan tombol → HP B mencatat `PTT_RELEASE`. Selama tombol ditekan, tombol
+   dikunci secara lokal (hanya satu pengirim aktif di aplikasi itu).
+6. Perhatikan log ringkas penerimaan audio (nomor urut dan ukuran saja; isi audio
+   tidak pernah dicetak) dan statistik jitter lokal.
+7. Uji ulang dalam Mode Pesawat (Wi-Fi + Bluetooth aktif, data seluler mati)
+   hanya **setelah** suara benar-benar terdengar di uji pertama.
+8. Catat hasil apa adanya. Jangan menulis "berhasil" bila suara tidak terdengar.
+
+### 5.4 Keterbatasan POC-05/06
+
+- **Belum diuji di HP.** `MediaCodec` Opus, `AudioRecord`, dan `AudioTrack`
+  belum pernah dijalankan pada perangkat; kompilasi/test JVM bukan bukti audio.
+- **Belum enkripsi** (ADR-0010). Payload Opus dikirim apa adanya.
+- **Floor control hanya lokal.** Tidak ada koordinasi antarperangkat, sehingga
+  dua HP bisa menekan PTT bersamaan (tabrakan).
+- **Jalur masih reliable.** `NearbyTransport` sengaja tidak diubah dan memakai
+  `Payload.fromBytes`; ini bisa menambah latency. Jalur real-time belum dibuat.
+- **Belum ada angka** latency, jitter nyata, MOS, throughput, atau baterai.
+- Decoder Opus disiapkan saat aplikasi mulai. Bila perangkat menolak `configure`
+  tanpa `csd`, pipeline penerima berhenti dan kegagalannya dicatat di log; perilaku
+  ini belum diuji di HP.
+- Kapabilitas `audio` pada HELLO sengaja tetap `false` sampai ada bukti di HP.
+- Penanda satu byte adalah format sementara, bukan protobuf final.
+- Tombol Advertising/Discovery/Kirim tidak diubah: mereka tetap meminta hanya
+  izin Nearby. `RECORD_AUDIO` diminta terpisah saat PTT.
+
+---
+
+## 6. Keterbatasan yang wajib diingat
 
 1. **Belum tervalidasi di perangkat.** Owner melaporkan force close saat aplikasi dibuka; penyebabnya masih belum diketahui sampai laporan `crash.txt`/logcat diterima. Tidak ada bukti discovery/koneksi/transfer antar HP. Kode POC-02/03/04 sudah ada, tetapi statusnya tetap *belum tervalidasi* sampai diukur di dua perangkat.
 2. **Belum enkripsi.** Sesuai ADR-0010, kriptografi tidak dibuat sendiri; POC ini tidak menyediakan kerahasiaan/autentikasi. Jangan dipakai untuk data sensitif.
@@ -223,12 +341,12 @@ Hasil ini hanya membuktikan kompilasi dan 7 unit test JVM. **APK belum dicoba la
 5. **Foreground only.** Tidak ada foreground service; perilaku saat aplikasi di-background tidak diuji dan tidak diklaim.
 6. **Play Services dependency.** Nearby Connections bergantung pada Google Play Services.
 7. **Izin INTERNET di manifest.** Diperlukan oleh Google Play Services, **bukan** untuk komunikasi OSDA. Ini **bukan klaim** bahwa aplikasi sudah bebas internet; klaim tersebut harus menunggu pengukuran nyata dengan internet dimatikan.
-8. **Jalur real-time belum ada.** Adapter memakai pengiriman reliable (`sendPayload`); audio/PTT (POC-05/06) belum diimplementasikan.
+8. **Audio/PTT memakai jalur reliable yang sama.** Kode POC-05/06 sudah ada, tetapi adapter tidak diubah dan tetap memakai `Payload.fromBytes`; jalur real-time belum ada dan latency belum diukur. Audio/PTT juga **belum diuji di perangkat**.
 9. Tidak ada dependency di luar daftar yang disetujui: `play-services-nearby:19.5.1` dan `junit:junit:4.13.2` saja. `org.json`, `ByteBuffer`, dan Android framework sudah menjadi bagian platform.
 
 ---
 
-## 6. Daftar file yang dibuat
+## 7. Daftar file yang dibuat
 
 ```
 apps/osda_lab/
@@ -247,10 +365,14 @@ apps/osda_lab/
         ├── src/main/AndroidManifest.xml
         ├── src/main/java/id/osda/lab/osdalab/
         │   ├── OsdaTransport.kt
-        │   ├── OsdaEnvelope.kt
-        │   ├── NearbyTransport.kt
-        │   └── MainActivity.kt       (UI + penulis laporan crash + pemeriksaan Play Services)
-        └── src/test/java/id/osda/lab/osdalab/OsdaEnvelopeTest.kt
+        │   ├── OsdaEnvelope.kt       (VOICE = 4 ditambahkan)
+        │   ├── NearbyTransport.kt    (TIDAK diubah; transport yang sudah terbukti)
+        │   ├── MainActivity.kt       (UI + izin + tombol PTT + penulis laporan crash)
+        │   ├── OsdaJitterBuffer.kt   (murni Kotlin; urutan, dedup, PLC sederhana)
+        │   └── OsdaAudioEngine.kt    (AudioRecord/MediaCodec/AudioTrack, POC-05/06)
+        └── src/test/java/id/osda/lab/osdalab/
+            ├── OsdaEnvelopeTest.kt   (7 test lama, tetap lulus)
+            └── OsdaAudioTest.kt      (7 test jitter buffer, JVM murni)
 ```
 
 Lihat `../../docs/POC_PLAN.md` untuk kriteria lulus dan `../../docs/STATUS.md` untuk status program.

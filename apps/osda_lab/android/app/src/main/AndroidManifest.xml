@@ -42,6 +42,9 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
+    <!-- POC-06 (PTT): microphone hanya dipakai saat tombol ditekan, diminta saat runtime. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!--
       INTERNET DIPERLUKAN OLEH GOOGLE PLAY SERVICES, BUKAN UNTUK KOMUNIKASI OSDA.
       Ini bukan klaim bahwa aplikasi OSDA dapat bekerja tanpa izin internet;

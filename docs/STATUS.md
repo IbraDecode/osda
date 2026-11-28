@@ -54,6 +54,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada. **Komunika
 | GitHub Actions | `docs-check.yml` **berhasil**; `android-lab.yml` **berhasil** pada commit `0526fe1` (unit test 7/7, build APK, artefak). Kegagalan awal di commit `27764cc` akibat `MaxMetaspaceSize=256m` yang ikut ke CI sudah diperbaiki. |
 | POC-01 | **Sebagian** — toolchain & build APK lulus; `adb devices` masih kosong |
 | POC-02/03/04 | **BERHASIL di perangkat, termasuk offline** — peer ditemukan, koneksi terbentuk, pesan diterima lewat Wi-Fi dalam Mode Pesawat; laporan owner 2026-11-28 |
+| POC-05/06 | **Kode siap, belum diuji audio** — pipeline Opus + jitter buffer + PTT; 14 unit test JVM lulus, APK `osda-lab-audio-1` dibangun |
 | QA independen | Lokal: `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` → `BUILD SUCCESSFUL`, 7/7 test. CI: `android-lab.yml` sukses di commit `0526fe1`. |
 | Memori mesin | 2,0 GB RAM, swap tidak diizinkan; build memakai heap Gradle 512 MB |
 | Prosedur instalasi | [`setup-env-almalinux.sh`](../tools/scripts/setup-env-almalinux.sh) |
@@ -62,7 +63,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada. **Komunika
 
 ## 3. Prioritas dan risiko terbuka
 
-**Prioritas saat ini:** lanjut ke **POC-05/06 audio & PTT** dan **POC-07 keamanan**. Klaim offline untuk pertukaran pesan dasar sudah terbukti (Mode Pesawat), tetapi belum untuk audio, grup, relay, atau operasi background. Angka latency/throughput/baterai belum diukur.
+**Prioritas saat ini:** menguji APK `osda-lab-audio-1` di dua HP — apakah tombol **TEKAN UNTUK BICARA** menghasilkan suara yang terdengar di perangkat lain, termasuk dalam Mode Pesawat. Setelah itu lanjut ke POC-07 keamanan. Klaim offline baru berlaku untuk pesan teks; belum untuk audio, grup, relay, atau background. Angka latency/throughput/baterai belum diukur.
 
 | Risiko belum selesai | Dampak | Pemilik |
 | --- | --- | --- |
