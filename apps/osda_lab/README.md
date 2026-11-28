@@ -12,8 +12,8 @@ Laboratorium ini memvalidasi teknologi **sebelum** diintegrasikan ke OSDA Radio.
 | 02 | Device discovery | Diimplementasikan (advertising + discovery Nearby) | **BERHASIL** — peer ditemukan di 2 Android (2026-11-28) |
 | 03 | Koneksi P2P | Diimplementasikan (request → accept → status) | **BERHASIL** — koneksi terbentuk lewat Wi-Fi |
 | 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **BERHASIL TANPA INTERNET** — pesan `halo offline` diterima dalam Mode Pesawat |
-| 05 | Audio: fallback PCM 16-bit (jalur utama) + Opus riset | Diimplementasikan (PCM 640 byte/frame, ~32 kB/s, tanpa MediaCodec) | **SUARA BELUM TERDENGAR** pada build sebelumnya; Opus gagal di OPPO A60; build PCM belum diuji owner |
-| 06 | Push-to-talk (PTT) + floor control lokal | Diimplementasikan (tombol "TEKAN UNTUK BICARA") | PTT diuji owner: sinyal masuk, tetapi **suara tidak terdengar**; floor control lintas perangkat belum ada |
+| 05 | Audio: fallback PCM 16-bit (jalur utama) + Opus riset | Diimplementasikan (PCM 640 byte/frame, ~32 kB/s, tanpa MediaCodec; gain 2,5x) | **BERHASIL TERDENGAR** di HP lain lewat PCM (`osda-lab-pcm-2`, 2026-11-28). Delay dan volume sedang dituning |
+| 06 | Push-to-talk (PTT) + floor control lokal | Diimplementasikan (tombol "TEKAN UNTUK BICARA") | **BERHASIL** — PTT menyalurkan suara ke HP lain lewat PCM; floor control lintas perangkat belum ada |
 | 07–10 | Keamanan, grup, relay, stabilitas | Belum ada di laboratorium ini | Belum dimulai |
 
 > **Hasil perangkat (2026-11-28):** setelah perbaikan package name dan izin Nearby, owner menguji dua HP Android: **peer ditemukan, koneksi terbentuk, dan pesan uji diterima lewat Wi-Fi**. Uji pertama masih dengan internet menyala. **Uji ulang dalam Mode Pesawat** (Wi-Fi + Bluetooth tetap aktif, data seluler mati, Wi-Fi tidak terhubung ke router) juga **berhasil**: pesan `halo offline` diterima. Ini adalah bukti nyata pertama untuk klaim *Stay Connected. Without Internet.* — **khusus pertukaran pesan teks dasar**. Belum ada bukti offline untuk audio/PTT, grup, relay, atau background. Belum ada angka latency/throughput/baterai. Enkripsi dan protobuf final juga belum ada.
@@ -30,7 +30,13 @@ Laboratorium ini memvalidasi teknologi **sebelum** diintegrasikan ke OSDA Radio.
 > Released state; only valid in executing state`. Decoder ternyata dibuat ulang
 > setiap KONFIG tiba, sehingga ada akses ke codec yang sudah dilepas. Build
 > `diag-2` membuat decoder tepat sekali dan mencatat error hanya sekali.
-> **Belum ada konfirmasi suara terdengar setelah perbaikan ini.**
+>
+> **HASIL TERBARU (2026-11-28, `osda-lab-pcm-2`):** owner mengonfirmasi
+> **suara berhasil terdengar di HP lain** melalui jalur PCM 16-bit (tanpa
+> MediaCodec). Catatan owner: **delay masih terasa dan volume masih kecil**.
+> Jadi POC-05/06 secara fungsional berhasil, tetapi kenyamanan (latency/level)
+> sedang dituning. Build saat ini menambah gain PCM 2,5x dan memperpendek
+> jitter buffer PCM; **belum ada konfirmasi bahwa delay/volume sudah memuaskan**.
 
 ---
 
@@ -123,21 +129,21 @@ Perintah dijalankan dari `/root/osda/apps/osda_lab/android` dengan `JAVA_HOME`, 
 | 4 | `./gradlew :app:testDebugUnitTest --no-daemon` | `> Task :app:testDebugUnitTest` lalu `BUILD SUCCESSFUL in 15s`; XML: `tests="7" skipped="0" failures="0" errors="0"` | 0 |
 | 5 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug` lalu `BUILD SUCCESSFUL in 36s`; APK: `app/build/outputs/apk/debug/app-debug.apk` (2,8 MB) | 0 |
 
-### Verifikasi build fallback PCM (2026-11-28)
+### Verifikasi build tuning gain PCM (2026-11-28)
 
 Perintah dijalankan dari `/root/osda/apps/osda_lab/android` dengan
 `JAVA_HOME`, `ANDROID_HOME`, dan `ANDROID_SDK_ROOT` seperti di atas.
 
 | # | Perintah | Hasil asli | Exit code |
 | --- | --- | --- | --- |
-| 1 | `./gradlew :app:testDebugUnitTest --no-daemon` | `> Task :app:testDebugUnitTest`, `BUILD SUCCESSFUL in 20s`, `24 actionable tasks: 4 executed, 20 up-to-date`. XML: `OsdaAudioTest tests="7" skipped="0" failures="0" errors="0"` dan `OsdaEnvelopeTest tests="7" skipped="0" failures="0" errors="0"` → **14 test, 0 gagal, 0 error** | 0 |
-| 2 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug`, `BUILD SUCCESSFUL in 13s`, `34 actionable tasks: 3 executed, 31 up-to-date` | 0 |
+| 1 | `./gradlew :app:testDebugUnitTest --no-daemon` (dijalankan ulang dengan `--rerun-tasks` agar benar-benar eksekusi) | `> Task :app:testDebugUnitTest`, `BUILD SUCCESSFUL in 26s`, `24 actionable tasks: 24 executed`. XML: `OsdaAudioTest tests="7" skipped="0" failures="0" errors="0"` dan `OsdaEnvelopeTest tests="7" skipped="0" failures="0" errors="0"` → **14 test, 0 gagal, 0 error** | 0 |
+| 2 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug`, `BUILD SUCCESSFUL in 12s`, `34 actionable tasks: 3 executed, 31 up-to-date` | 0 |
 
 APK hasil verifikasi: `app/build/outputs/apk/debug/app-debug.apk`
 
 ```text
-Ukuran: 3006946 byte (~2,9 MB)
-SHA-256: 0cf8728ae3b5e7e6cb8feea81cd19b925c36e0e4ceedc752dd62300eed252735
+Ukuran: 3008616 byte (~2,9 MB)
+SHA-256: a6377e4435caed165fac0827ca68e5136caac2d34e4d3f4c0dc2212d8c552532
 ```
 
 Satu error kompilasi terjadi selama iterasi (`Function invocation 'statistikDekode()'
@@ -145,10 +151,10 @@ expected` pada interpolation string) dan sudah diperbaiki menjadi
 `${statistikDekode()}`. Peringatan build yang tersisa hanya peringatan plugin Kotlin
 AGP 9; referensi `INFO_OUTPUT_BUFFERS_CHANGED` yang deprecated sudah dihapus.
 
-Ini **hanya** membuktikan kompilasi dan 14 unit test JVM. Jalur fallback PCM pada
-build ini **belum dikonfirmasi di HP**, jadi tidak ada klaim suara sudah terdengar.
-Opus juga belum diklaim bekerja — pengujian di OPPO A60 justru menunjukkan
-kegagalan (lihat 5.6).
+Ini **hanya** membuktikan kompilasi dan 14 unit test JVM. Suara PCM memang sudah
+terdengar di build `osda-lab-pcm-2` menurut owner, tetapi **build gain/jitter ini
+belum dicoba**, sehingga delay dan volume belum dinyatakan memuaskan. Opus juga
+belum diklaim bekerja — pengujian di OPPO A60 menunjukkan kegagalan (lihat 5.6).
 
 **Verifikasi independen (QA):** perintah `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` dijalankan ulang oleh QA Agent menghasilkan `BUILD SUCCESSFUL in 9s`, `7 tests / 0 failures / 0 errors`, dan APK 2,8 MB. GitHub Actions `OSDA LAB — Unit Test & Build APK` juga **sukses** pada commit `0526fe1` (run `46078697054`). Ini hanya membuktikan kompilasi dan unit test JVM, **bukan** pengujian perangkat.
 
@@ -450,21 +456,43 @@ Perubahan implementasi:
    Ini uji yang paling mungkin membuktikan jalur audio di HP.
 
 **Ini adalah POC, bukan produk final.** PCM tidak dikompresi (~32 kB/s), belum
-enkripsi, dan memakai jalur reliable Nearby. Belum ada angka latency nyata.
-Build ini **belum diuji owner**, jadi tidak ada klaim suara terdengar.
+enkripsi, dan memakai jalur reliable Nearby. Build `osda-lab-pcm-2` sudah
+dibuktikan terdengar oleh owner, tetapi delay/volume belum memuaskan.
+
+### 5.7 Tuning gain dan jitter PCM (build saat ini)
+
+- **Gain perangkat lunak default 2,5x** diterapkan pada setiap sampel PCM yang
+  diterima, sebelum `AudioTrack.write`. Sampel 16-bit little-endian dibaca,
+  dikalikan gain, lalu **di-clamp** ke `Short.MIN_VALUE..Short.MAX_VALUE`
+  (`-32768..32767`) supaya tidak overflow/distorsi.
+- `aturGainPCM(nilai)` membatasi nilai ke rentang **1,0x..6,0x** dan menulis
+  `Gain PCM diubah menjadi Xx` ke log UI. `gainPCM()` mengembalikan nilai aktif.
+- Di UI ada dua tombol kecil **Volume −** dan **Volume +** (langkah 0,5x) di
+  dekat **Uji PCM Lokal**. Owner bisa mencari level nyaman **tanpa rebuild**.
+  Tombol ini tidak menyentuh izin maupun alur Advertising/Discovery/Kirim/PTT.
+- Jitter buffer PCM diperkecil jadi **20 frame / 60 ms** (dulu 40 / 120 ms)
+  untuk mengurangi buffered delay. Buffer Opus untuk riset **tidak diubah**.
+- Log berkala tiap ~100 frame: `PCM: ditulis=... byte, gain=..., antrean=...`.
+  Bila `antrean` terus naik, berarti paket menumpuk dan delay bertambah.
+- `KIRIM_OPUS_JUGA` tetap `false`; Opus tidak dipakai pada jalur PTT.
+
+Keterbatasan yang masih berlaku: jalur reliable Nearby masih menambah latency;
+Opus belum bekerja di OPPO A60; PCM ~32 kB/s dan belum enkripsi. **Delay dan
+volume belum dinyatakan memuaskan** — penilaian akhir ada di owner setelah
+mencoba build ini.
 
 ---
 
 ## 6. Keterbatasan yang wajib diingat
 
-1. **Status perangkat harus dibaca per POC.** POC-02/03/04 sudah terbukti di dua HP (termasuk Mode Pesawat). POC-05/06 pernah diuji sekali (`osda-lab-audio-1`) tetapi **suara tidak terdengar**; build diagnostik ini belum dicoba. Force close lama sudah teratasi lewat perbaikan package name dan izin (lihat bagian 4).
+1. **Status perangkat harus dibaca per POC.** POC-02/03/04 sudah terbukti di dua HP (termasuk Mode Pesawat). POC-05/06 **berhasil terdengar** lewat PCM (`osda-lab-pcm-2`), tetapi delay/volume sedang dituning dan build gain ini belum dicoba owner. Force close lama sudah teratasi (lihat bagian 4).
 2. **Belum enkripsi.** Sesuai ADR-0010, kriptografi tidak dibuat sendiri; POC ini tidak menyediakan kerahasiaan/autentikasi. Jangan dipakai untuk data sensitif.
 3. **Bukan protobuf final.** Format OSP v1 di sini adalah kodek biner sementara; ADR-0009 masih *proposed*.
 4. **Cluster bukan mesh.** `Strategy.P2P_CLUSTER` membantu discovery banyak-ke-banyak, **bukan** routing otomatis, bukan relay multi-hop, dan bukan jaminan jangkauan. POC hanya 1:1.
 5. **Foreground only.** Tidak ada foreground service; perilaku saat aplikasi di-background tidak diuji dan tidak diklaim.
 6. **Play Services dependency.** Nearby Connections bergantung pada Google Play Services.
 7. **Izin INTERNET di manifest.** Diperlukan oleh Google Play Services, **bukan** untuk komunikasi OSDA. Ini **bukan klaim** bahwa aplikasi sudah bebas internet; klaim tersebut harus menunggu pengukuran nyata dengan internet dimatikan.
-8. **Audio/PTT memakai jalur reliable yang sama.** Adapter tidak diubah dan tetap memakai `Payload.fromBytes`; jalur real-time belum ada dan latency belum diukur. Audio sudah pernah diuji sekali di HP tetapi suara tidak terdengar; build diagnostik ini belum dicoba.
+8. **Audio/PTT memakai jalur reliable yang sama.** Adapter tidak diubah dan tetap memakai `Payload.fromBytes`; jalur real-time belum ada, belum ada angka latency nyata, dan jalur ini masih menambah delay. PCM ~32 kB/s belum enkripsi; Opus belum bekerja di OPPO A60.
 9. Tidak ada dependency di luar daftar yang disetujui: `play-services-nearby:19.5.1` dan `junit:junit:4.13.2` saja. `org.json`, `ByteBuffer`, dan Android framework sudah menjadi bagian platform.
 
 ---
