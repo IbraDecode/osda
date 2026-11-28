@@ -9,12 +9,12 @@ Laboratorium ini memvalidasi teknologi **sebelum** diintegrasikan ke OSDA Radio.
 | POC | Fokus | Status kode | Status perangkat |
 | --- | --- | --- | --- |
 | 01 | Environment dan toolchain | Selesai (lihat `../../docs/POC-01-REPORT.md`) | Build APK smoke lulus; OPPO A60 dipasangi APK oleh owner (di luar mesin ini) |
-| 02 | Device discovery | Diimplementasikan (advertising + discovery Nearby) | **Dicoba dibuka → force close; belum tervalidasi** |
-| 03 | Koneksi P2P | Diimplementasikan (request → accept → status) | **Belum tervalidasi** |
-| 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **Belum tervalidasi** |
+| 02 | Device discovery | Diimplementasikan (advertising + discovery Nearby) | **BERHASIL** — peer ditemukan di 2 Android (2026-11-28) |
+| 03 | Koneksi P2P | Diimplementasikan (request → accept → status) | **BERHASIL** — koneksi terbentuk lewat Wi-Fi |
+| 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **BERHASIL** — pesan uji diterima |
 | 05–10 | Audio, PTT, keamanan, grup, relay, stabilitas | Belum ada di laboratorium ini | Belum dimulai |
 
-> **Kejujuran hasil:** owner melaporkan APK berhasil dipasang di OPPO A60 (Android 14), tetapi aplikasi **force close saat dibuka**. Kami **belum menerima logcat maupun laporan crash**, jadi **penyebabnya belum diketahui**. Build diagnostik pada README ini hanya membuat penyebab itu terlihat; **tidak ada klaim crash sudah teratasi**. Tidak ada klaim "discovery berhasil", "koneksi berhasil", atau angka latency/throughput. Semua metrik harus diukur, bukan dikira-kira.
+> **Hasil perangkat (2026-11-28):** setelah perbaikan package name dan izin Nearby, owner menguji dua HP Android: **peer ditemukan, koneksi terbentuk, dan pesan uji diterima lewat Wi-Fi**. Ini membuktikan POC-02/03/04. Namun **belum dikonfirmasi** apakah internet dinonaktifkan selama uji, sehingga klaim "bekerja tanpa internet" belum dibuat. Belum ada angka latency/throughput/baterai yang diukur. Enkripsi dan protobuf final juga belum ada.
 
 ---
 

@@ -26,7 +26,7 @@
 | POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md), [POC-01-REPORT.md](POC-01-REPORT.md) | POC-01..10; POC-01 **sebagian** — build APK lulus, perangkat belum |
 | Source strategy | **Implemented (partial)** | [ADR-0013](adr/0013-source-strategy.md), `README.md` | `IbraDecode/osda` publik (open core) dan `IbraDecode/osda-app` privat sudah dibuat |
 | Actual implementation | **POC code ready** | [OSDA LAB](../apps/osda_lab/README.md) | Kode discovery/koneksi/transfer (POC-02/03/04) ada; 7 unit test JVM lulus; APK lab 2,8 MB |
-| Hardware validation | **Discovery aktif di 1 perangkat** | [OSDA LAB](../apps/osda_lab/README.md) | Di CPH2631: `fix-1` terbuka, `fix-2` hilangkan error 8032, `fix-3` hilangkan 8029. `startDiscovery` sukses dengan `P2P_CLUSTER`; kapabilitas terbaca (protocol v1, Wi-Fi P2P true, Wi-Fi Aware false, BLE true). Belum ada uji dua perangkat |
+| Hardware validation | **POC-02/03/04 BERHASIL di 2 perangkat** | [OSDA LAB](../apps/osda_lab/README.md) | Owner melaporkan: peer ditemukan, koneksi terbentuk, pesan teks diterima; jalur yang dipakai Wi-Fi. Perangkat A = OPPO A60 CPH2631 (Android 14); perangkat B = Android pinjaman (model belum dicatat). Status internet-mati saat uji belum dikonfirmasi |
 | iPhone | **Belum tersedia** | — | Validasi lintas platform masih tertunda |
 
 Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti teknis baru sebatas build + unit test JVM**. Belum ada bukti komunikasi antarperangkat.
@@ -53,7 +53,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 | Validasi dokumen lokal | `bash tools/scripts/check-docs.sh` lolos — **bukan** bukti build atau tes perangkat |
 | GitHub Actions | `docs-check.yml` **berhasil**; `android-lab.yml` **berhasil** pada commit `0526fe1` (unit test 7/7, build APK, artefak). Kegagalan awal di commit `27764cc` akibat `MaxMetaspaceSize=256m` yang ikut ke CI sudah diperbaiki. |
 | POC-01 | **Sebagian** — toolchain & build APK lulus; `adb devices` masih kosong |
-| POC-02/03/04 | **Kode siap, belum diuji** — 7 unit test JVM lulus, APK lab 2,8 MB |
+| POC-02/03/04 | **BERHASIL di perangkat** — peer ditemukan, koneksi terbentuk, pesan diterima lewat Wi-Fi; laporan owner 2026-11-28 |
 | QA independen | Lokal: `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` → `BUILD SUCCESSFUL`, 7/7 test. CI: `android-lab.yml` sukses di commit `0526fe1`. |
 | Memori mesin | 2,0 GB RAM, swap tidak diizinkan; build memakai heap Gradle 512 MB |
 | Prosedur instalasi | [`setup-env-almalinux.sh`](../tools/scripts/setup-env-almalinux.sh) |
@@ -62,7 +62,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 
 ## 3. Prioritas dan risiko terbuka
 
-**Prioritas saat ini:** mendapatkan **perangkat Android kedua** untuk menyelesaikan POC-02/03/04. Owner sudah mengonfirmasi `startDiscovery` aktif di OPPO A60 (CPH2631) tanpa error izin. Langkah berikutnya: satu HP tekan "Mulai Advertising", HP lain tekan "Mulai Discovery", lalu verifikasi peer tampil dan pesan uji terkirim. Belum ada klaim peer ditemukan / koneksi berhasil sampai uji dua perangkat dilakukan.
+**Prioritas saat ini:** (1) konfirmasi apakah internet benar-benar dimatikan saat uji dua perangkat, (2) ulangi uji dengan internet mati bila belum, (3) lanjut ke POC-05/06 audio & PTT dan POC-07 keamanan. Tidak ada klaim "bekerja tanpa internet" sampai dikonfirmasi.
 
 | Risiko belum selesai | Dampak | Pemilik |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 | 1 | Toolchain terverifikasi (Flutter, Java, `adb`, `sdkmanager`) di AlmaLinux 9.7 | [POC-01-REPORT.md](POC-01-REPORT.md): `flutter doctor -v` Android ✓, JDK 17, SDK 36, adb 37.0.3 | ☑ 1/1 |
 | 2 | Repo GitHub aktif, remote terhubung, **dan** CI dasar terverifikasi | `IbraDecode/osda` + remote `origin` + workflow `Validasi Dokumentasi` dan `OSDA LAB — Unit Test & Build APK` sukses pada commit `0526fe1` | ☑ 1/1 |
 | 3 | POC-01 lulus: OPPO A60 muncul di `adb devices` dan menerima APK | Output `adb devices` + `adb install` | ☐ 0/1 |
-| 4 | Discovery & koneksi dua Android terverifikasi (POC-02/03) | Log uji dua perangkat | ☐ 0/1 |
+| 4 | Discovery & koneksi dua Android terverifikasi (POC-02/03) | Laporan + screenshot owner: peer ditemukan, connected, pesan diterima lewat Wi-Fi | ☑ 1/1 |
 | 5 | Pairing QR + fingerprint + identitas perangkat terverifikasi (POC-07) | Log pairing positif & negatif, tinjauan Security | ☐ 0/1 |
 | 6 | PTT foreground & benchmark audio terdokumentasi (POC-05/06) | Log audio dengan angka hasil ukur, bukan perkiraan | ☐ 0/1 |
 | 7 | E2EE, kunci perangkat, dan rotasi/pencabutan ditinjau Security | Review tertulis Security Agent | ☐ 0/1 |
@@ -89,7 +89,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 | 10 | Lisensi dependency (SBOM) diperiksa **dan** kejelasan hukum merek OSDA | SBOM + hasil pengecekan PDKI/kelas merek/domain/nama perusahaan | ☐ 0/1 |
 | 11 | Dokumentasi rilis final lengkap dan disetujui Owner | PRD/ROADMAP/STATUS final + approval tertulis | ☐ 0/1 |
 
-**Total: 2/11 completed.** Dua selesai: (1) toolchain terverifikasi, (2) repo + remote + CI dasar. Branch protection `main` juga sudah aktif (strict checks `validasi-dokumentasi` dan `unit-test-dan-build`). Item 3 masih belum karena OPPO A60 belum tersambung. Sembilan item lainnya belum selesai karena bukti teknis/perangkat belum tersedia.
+**Total: 3/11 completed.** Tiga selesai: (1) toolchain terverifikasi, (2) repo + remote + CI dasar, (4) discovery & koneksi dua Android. Branch protection `main` aktif. Item 3 (POC-01 lewat ADB) masih belum. Item 5–11 belum selesai. Klaim "offline"/tanpa internet **belum** diverifikasi — perlu uji ulang dengan internet dimatikan.
 
 ---
 
