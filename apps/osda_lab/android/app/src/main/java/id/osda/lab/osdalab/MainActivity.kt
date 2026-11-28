@@ -509,6 +509,11 @@ class MainActivity : Activity() {
                     val mesin = audio
                     if (mesin == null) {
                         tambahLog("Engine audio belum siap; uji Opus lokal tidak dijalankan.")
+                    } else if (!izinAudioDiberikan()) {
+                        // AudioRecord tidak bisa dibuka tanpa RECORD_AUDIO.
+                        // Minta izin dulu, lalu pengguna menekan tombol ini lagi.
+                        tambahLog("Izin mikrofon belum ada. Izinkan RECORD_AUDIO, lalu tekan lagi Uji Opus Lokal.")
+                        mintaIzinAudio()
                     } else {
                         tambahLog("Uji Opus lokal: rekam → encode → decode → putar di HP ini.")
                         mesin.ujiOpusLokal()
@@ -652,8 +657,7 @@ class MainActivity : Activity() {
     private fun mulaiPtt() {
         if (pttAktif) return // floor control lokal: hanya satu pengirim aktif per aplikasi
         if (!izinAudioDiberikan()) {
-            tambahLog("Meminta izin RECORD_AUDIO untuk PTT...")
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), KODE_IZIN_AUDIO)
+            mintaIzinAudio()
             return
         }
         if (transport == null) {
@@ -758,6 +762,11 @@ class MainActivity : Activity() {
     private fun izinNearbyDiberikan(): Boolean = izinNearbyDibutuhkan().all { sudahDiberikan(it) }
 
     private fun izinAudioDiberikan(): Boolean = sudahDiberikan(Manifest.permission.RECORD_AUDIO)
+
+    private fun mintaIzinAudio() {
+        tambahLog("Meminta izin RECORD_AUDIO untuk mikrofon...")
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), KODE_IZIN_AUDIO)
+    }
 
     private fun sudahDiberikan(izin: String): Boolean =
         checkSelfPermission(izin) == PackageManager.PERMISSION_GRANTED

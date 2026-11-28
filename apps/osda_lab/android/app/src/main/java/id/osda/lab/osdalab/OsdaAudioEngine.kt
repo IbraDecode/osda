@@ -244,7 +244,10 @@ class OsdaAudioEngine(
                 maxOf(minimum, PCM_BYTES_PER_FRAME * 4)
             )
             if (record.state != AudioRecord.STATE_INITIALIZED) {
-                throw IllegalStateException("AudioRecord gagal diinisialisasi")
+                throw IllegalStateException(
+                    "AudioRecord gagal diinisialisasi (state=${record.state}); " +
+                        "periksa izin RECORD_AUDIO dan apakah mikrofon dipakai aplikasi lain"
+                )
             }
 
             val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
@@ -698,7 +701,10 @@ class OsdaAudioEngine(
                     maxOf(minimum, PCM_BYTES_PER_FRAME * 4)
                 )
                 if (rec.state != AudioRecord.STATE_INITIALIZED) {
-                    throw IllegalStateException("AudioRecord gagal diinisialisasi")
+                    throw IllegalStateException(
+                        "AudioRecord gagal diinisialisasi (state=${rec.state}); " +
+                            "periksa izin RECORD_AUDIO dan apakah mikrofon dipakai aplikasi lain"
+                    )
                 }
                 record = rec
 
