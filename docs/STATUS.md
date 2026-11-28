@@ -26,7 +26,7 @@
 | POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md), [POC-01-REPORT.md](POC-01-REPORT.md) | POC-01..10; POC-01 **sebagian** — build APK lulus, perangkat belum |
 | Source strategy | **Implemented (partial)** | [ADR-0013](adr/0013-source-strategy.md), `README.md` | `IbraDecode/osda` publik (open core) dan `IbraDecode/osda-app` privat sudah dibuat |
 | Actual implementation | **POC code ready** | [OSDA LAB](../apps/osda_lab/README.md) | Kode discovery/koneksi/transfer (POC-02/03/04) ada; 7 unit test JVM lulus; APK lab 2,8 MB |
-| Hardware validation | **POC-02/03/04 BERHASIL di 2 perangkat** | [OSDA LAB](../apps/osda_lab/README.md) | Owner melaporkan: peer ditemukan, koneksi terbentuk, pesan teks diterima; jalur yang dipakai Wi-Fi. Perangkat A = OPPO A60 CPH2631 (Android 14); perangkat B = Android pinjaman (model belum dicatat). Status internet-mati saat uji belum dikonfirmasi |
+| Hardware validation | **POC-02/03/04 BERHASIL di 2 perangkat** | [OSDA LAB](../apps/osda_lab/README.md) | Owner melaporkan: peer ditemukan, koneksi terbentuk, pesan teks diterima; jalur yang dipakai Wi-Fi. Perangkat A = OPPO A60 CPH2631 (Android 14); perangkat B = Android pinjaman (model belum dicatat). **Internet masih menyala saat uji**, jadi klaim offline belum tervalidasi; uji ulang mode pesawat diperlukan |
 | iPhone | **Belum tersedia** | — | Validasi lintas platform masih tertunda |
 
 Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti teknis baru sebatas build + unit test JVM**. Belum ada bukti komunikasi antarperangkat.

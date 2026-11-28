@@ -14,7 +14,7 @@ Laboratorium ini memvalidasi teknologi **sebelum** diintegrasikan ke OSDA Radio.
 | 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **BERHASIL** — pesan uji diterima |
 | 05–10 | Audio, PTT, keamanan, grup, relay, stabilitas | Belum ada di laboratorium ini | Belum dimulai |
 
-> **Hasil perangkat (2026-11-28):** setelah perbaikan package name dan izin Nearby, owner menguji dua HP Android: **peer ditemukan, koneksi terbentuk, dan pesan uji diterima lewat Wi-Fi**. Ini membuktikan POC-02/03/04. Namun **belum dikonfirmasi** apakah internet dinonaktifkan selama uji, sehingga klaim "bekerja tanpa internet" belum dibuat. Belum ada angka latency/throughput/baterai yang diukur. Enkripsi dan protobuf final juga belum ada.
+> **Hasil perangkat (2026-11-28):** setelah perbaikan package name dan izin Nearby, owner menguji dua HP Android: **peer ditemukan, koneksi terbentuk, dan pesan uji diterima lewat Wi-Fi**. Ini membuktikan POC-02/03/04. **Internet masih menyala saat uji**, sehingga klaim "bekerja tanpa internet" **belum** dibuat — perlu uji ulang dengan Mode Pesawat + Wi-Fi/Bluetooth aktif. Belum ada angka latency/throughput/baterai yang diukur. Enkripsi dan protobuf final juga belum ada.
 
 ---
 
