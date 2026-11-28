@@ -9,8 +9,63 @@ import android.media.MediaFormat
 import android.media.MediaRecorder
 import android.os.Build
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.sin
+
+/**
+ * Header Opus standar (OpusHead + OpusTags) yang dibuat sendiri.
+ *
+ * Beberapa implementasi MediaCodec Opus tidak mengembalikan `csd0`/`csd1`
+ * lewat `INFO_OUTPUT_FORMAT_CHANGED` (terbukti di OPPO A60: 0 byte). Decoder
+ * tetap membutuhkannya, jadi kita kirim header yang disusun sesuai spesifikasi
+ * Ogg Opus:
+ *   OpusHead = "OpusHead" | versi(1) | kanal(1) | pre-skip(2 LE) |
+ *              sample rate(4 LE) | gain(2 LE) | family(1)
+ *   OpusTags = "OpusTags" | panjang vendor(4 LE) | vendor | jumlah komentar(4 LE)
+ *
+ * Ini BUKAN kriptografi dan BUKAN format final protokol OSDA.
+ */
+internal object OpusHeaderSintetis {
+    fun csd0(sampleRate: Int, channelCount: Int): ByteArray {
+        val buffer = ByteBuffer.allocate(19).order(ByteOrder.LITTLE_ENDIAN)
+        buffer.put("OpusHead".toByteArray(Charsets.US_ASCII))
+        buffer.put(1.toByte())
+        buffer.put(channelCount.toByte())
+        buffer.putShort(0) // pre-skip
+        buffer.putInt(sampleRate)
+        buffer.putShort(0) // output gain
+        buffer.put(0.toByte()) // channel mapping family
+        return buffer.array()
+    }
+
+    fun csd1(vendor: String = "OSDA"): ByteArray {
+        val vendorBytes = vendor.toByteArray(Charsets.US_ASCII)
+        val buffer = ByteBuffer.allocate(8 + 4 + vendorBytes.size + 4)
+            .order(ByteOrder.LITTLE_ENDIAN)
+        buffer.put("OpusTags".toByteArray(Charsets.US_ASCII))
+        buffer.putInt(vendorBytes.size)
+        buffer.put(vendorBytes)
+        buffer.putInt(0) // tanpa komentar
+        return buffer.array()
+    }
+
+    /** Ambil csd dari format; null bila tidak ada atau kosong. */
+    fun dariFormat(format: MediaFormat, kunci: String): ByteArray? {
+        if (!format.containsKey(kunci)) return null
+        val nilai = salinAman(format.getByteBuffer(kunci)) ?: return null
+        return if (nilai.isEmpty()) null else nilai
+    }
+
+    private fun salinAman(buffer: ByteBuffer?): ByteArray? {
+        if (buffer == null) return null
+        val duplikat = buffer.duplicate()
+        duplikat.clear()
+        val hasil = ByteArray(duplikat.remaining())
+        duplikat.get(hasil)
+        return hasil
+    }
+}
 
 /**
  * Pembungkus sederhana untuk payload `VOICE` di dalam envelope OSP v1 sementara.
@@ -306,14 +361,20 @@ class OsdaAudioEngine(
                 MediaCodec.INFO_TRY_AGAIN_LATER -> return
                 MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     val format = codec.outputFormat
-                    val baru0 = if (format.containsKey("csd0")) salin(format.getByteBuffer("csd0")) else null
-                    val baru1 = if (format.containsKey("csd1")) salin(format.getByteBuffer("csd1")) else null
+                    val dariPerangkat0 = OpusHeaderSintetis.dariFormat(format, "csd0")
+                    val dariPerangkat1 = OpusHeaderSintetis.dariFormat(format, "csd1")
+                    val pakaiSintetis = dariPerangkat0 == null
+                    val baru0 = dariPerangkat0 ?: OpusHeaderSintetis.csd0(SAMPLE_RATE, CHANNEL_COUNT)
+                    val baru1 = dariPerangkat1 ?: OpusHeaderSintetis.csd1()
                     synchronized(kunciCsd) {
                         csd0 = baru0
                         csd1 = baru1
                     }
-                    onLog("Encoder Opus siap, csd0=${baru0?.size ?: 0} byte")
-                    if (baru0 != null) kirimKonfigurasi(baru0, baru1)
+                    onLog(
+                        "Encoder Opus siap, csd0=${baru0.size} byte" +
+                            if (pakaiSintetis) " (header sintetis dipakai)" else ""
+                    )
+                    kirimKonfigurasi(baru0, baru1)
                 }
                 else -> {
                     if (indeks < 0) return // INFO_OUTPUT_BUFFERS_CHANGED dan sejenisnya
@@ -404,14 +465,17 @@ class OsdaAudioEngine(
                             Thread.sleep(20)
                             continue
                         }
-                        onLog("Fallback: decoder dibuat tanpa csd0 karena audio sudah tiba.")
+                        onLog("Fallback: memakai OpusHead sintetis karena csd0 belum tiba.")
                     }
 
                     try {
-                        val baru = buatDecoder(c0, c1)
+                        val c0Aman = c0 ?: OpusHeaderSintetis.csd0(SAMPLE_RATE, CHANNEL_COUNT)
+                        val c1Aman = c1 ?: OpusHeaderSintetis.csd1()
+                        val baru = buatDecoder(c0Aman, c1Aman)
                         codec = baru
-                        csdDigunakan = c0?.copyOf()
-                        onLog("Decoder Opus siap, csd0=${if (c0 != null) "ada (${c0.size} byte)" else "tiada"}")
+                        csdDigunakan = c0Aman.copyOf()
+                        onLog("Decoder Opus siap, csd0=${c0Aman.size} byte" +
+                            if (c0 == null) " (sintetis)" else "")
                         onLog("csd saat configure: ${csdDigunakan?.size ?: 0} byte (decoder tidak dibuat ulang)")
                     } catch (e: Throwable) {
                         dekodeGagal++
@@ -749,8 +813,8 @@ class OsdaAudioEngine(
                             MediaCodec.INFO_TRY_AGAIN_LATER -> break
                             MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                                 val f = enc.outputFormat
-                                c0 = if (f.containsKey("csd0")) salin(f.getByteBuffer("csd0")) else null
-                                c1 = if (f.containsKey("csd1")) salin(f.getByteBuffer("csd1")) else null
+                                c0 = OpusHeaderSintetis.dariFormat(f, "csd0")
+                                c1 = OpusHeaderSintetis.dariFormat(f, "csd1")
                             }
                             else -> {
                                 if (keluar < 0) continue
@@ -777,8 +841,8 @@ class OsdaAudioEngine(
                         MediaCodec.INFO_TRY_AGAIN_LATER -> break
                         MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             val f = enc.outputFormat
-                            c0 = if (f.containsKey("csd0")) salin(f.getByteBuffer("csd0")) else c0
-                            c1 = if (f.containsKey("csd1")) salin(f.getByteBuffer("csd1")) else c1
+                            c0 = OpusHeaderSintetis.dariFormat(f, "csd0") ?: c0
+                            c1 = OpusHeaderSintetis.dariFormat(f, "csd1") ?: c1
                         }
                         else -> if (keluar >= 0) enc.releaseOutputBuffer(keluar, false)
                     }
@@ -789,6 +853,11 @@ class OsdaAudioEngine(
                 )
                 if (paket.isEmpty()) throw IllegalStateException("encoder tidak menghasilkan packet Opus")
 
+                if (c0 == null) {
+                    onLog("Uji Opus lokal: perangkat tidak memberi csd0; memakai OpusHead sintetis.")
+                    c0 = OpusHeaderSintetis.csd0(SAMPLE_RATE, CHANNEL_COUNT)
+                }
+                if (c1 == null) c1 = OpusHeaderSintetis.csd1()
                 val audioTrack = buatAudioTrack(untukUji = true)
                 track = audioTrack
                 val dec = buatDecoder(c0, c1)
