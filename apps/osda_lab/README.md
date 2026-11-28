@@ -11,10 +11,10 @@ Laboratorium ini memvalidasi teknologi **sebelum** diintegrasikan ke OSDA Radio.
 | 01 | Environment dan toolchain | Selesai (lihat `../../docs/POC-01-REPORT.md`) | Build APK smoke lulus; OPPO A60 dipasangi APK oleh owner (di luar mesin ini) |
 | 02 | Device discovery | Diimplementasikan (advertising + discovery Nearby) | **BERHASIL** — peer ditemukan di 2 Android (2026-11-28) |
 | 03 | Koneksi P2P | Diimplementasikan (request → accept → status) | **BERHASIL** — koneksi terbentuk lewat Wi-Fi |
-| 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **BERHASIL** — pesan uji diterima |
+| 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **BERHASIL TANPA INTERNET** — pesan `halo offline` diterima dalam Mode Pesawat |
 | 05–10 | Audio, PTT, keamanan, grup, relay, stabilitas | Belum ada di laboratorium ini | Belum dimulai |
 
-> **Hasil perangkat (2026-11-28):** setelah perbaikan package name dan izin Nearby, owner menguji dua HP Android: **peer ditemukan, koneksi terbentuk, dan pesan uji diterima lewat Wi-Fi**. Ini membuktikan POC-02/03/04. **Internet masih menyala saat uji**, sehingga klaim "bekerja tanpa internet" **belum** dibuat — perlu uji ulang dengan Mode Pesawat + Wi-Fi/Bluetooth aktif. Belum ada angka latency/throughput/baterai yang diukur. Enkripsi dan protobuf final juga belum ada.
+> **Hasil perangkat (2026-11-28):** setelah perbaikan package name dan izin Nearby, owner menguji dua HP Android: **peer ditemukan, koneksi terbentuk, dan pesan uji diterima lewat Wi-Fi**. Uji pertama masih dengan internet menyala. **Uji ulang dalam Mode Pesawat** (Wi-Fi + Bluetooth tetap aktif, data seluler mati, Wi-Fi tidak terhubung ke router) juga **berhasil**: pesan `halo offline` diterima. Ini adalah bukti nyata pertama untuk klaim *Stay Connected. Without Internet.* — **khusus pertukaran pesan teks dasar**. Belum ada bukti offline untuk audio/PTT, grup, relay, atau background. Belum ada angka latency/throughput/baterai. Enkripsi dan protobuf final juga belum ada.
 
 ---
 

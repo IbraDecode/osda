@@ -26,10 +26,10 @@
 | POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md), [POC-01-REPORT.md](POC-01-REPORT.md) | POC-01..10; POC-01 **sebagian** — build APK lulus, perangkat belum |
 | Source strategy | **Implemented (partial)** | [ADR-0013](adr/0013-source-strategy.md), `README.md` | `IbraDecode/osda` publik (open core) dan `IbraDecode/osda-app` privat sudah dibuat |
 | Actual implementation | **POC code ready** | [OSDA LAB](../apps/osda_lab/README.md) | Kode discovery/koneksi/transfer (POC-02/03/04) ada; 7 unit test JVM lulus; APK lab 2,8 MB |
-| Hardware validation | **POC-02/03/04 BERHASIL di 2 perangkat** | [OSDA LAB](../apps/osda_lab/README.md) | Owner melaporkan: peer ditemukan, koneksi terbentuk, pesan teks diterima; jalur yang dipakai Wi-Fi. Perangkat A = OPPO A60 CPH2631 (Android 14); perangkat B = Android pinjaman (model belum dicatat). **Internet masih menyala saat uji**, jadi klaim offline belum tervalidasi; uji ulang mode pesawat diperlukan |
+| Hardware validation | **POC-02/03/04 BERHASIL, termasuk TANPA INTERNET** | [OSDA LAB](../apps/osda_lab/README.md) | Uji pertama dengan internet menyala: peer ditemukan, connected, pesan diterima lewat Wi-Fi. **Uji ulang Mode Pesawat (Wi-Fi + Bluetooth aktif, data mati, Wi-Fi tidak ke router): peer ketemu, connected, pesan `halo offline` diterima.** Ini bukti nyata pertama klaim "Stay Connected. Without Internet." |
 | iPhone | **Belum tersedia** | — | Validasi lintas platform masih tertunda |
 
-Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti teknis baru sebatas build + unit test JVM**. Belum ada bukti komunikasi antarperangkat.
+Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada. **Komunikasi pesan dua perangkat tanpa internet sudah terbukti di perangkat nyata.** Belum ada bukti untuk audio/PTT, grup, relay mesh, background operation, atau angka performa terukur.
 
 ---
 
@@ -53,7 +53,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 | Validasi dokumen lokal | `bash tools/scripts/check-docs.sh` lolos — **bukan** bukti build atau tes perangkat |
 | GitHub Actions | `docs-check.yml` **berhasil**; `android-lab.yml` **berhasil** pada commit `0526fe1` (unit test 7/7, build APK, artefak). Kegagalan awal di commit `27764cc` akibat `MaxMetaspaceSize=256m` yang ikut ke CI sudah diperbaiki. |
 | POC-01 | **Sebagian** — toolchain & build APK lulus; `adb devices` masih kosong |
-| POC-02/03/04 | **BERHASIL di perangkat** — peer ditemukan, koneksi terbentuk, pesan diterima lewat Wi-Fi; laporan owner 2026-11-28 |
+| POC-02/03/04 | **BERHASIL di perangkat, termasuk offline** — peer ditemukan, koneksi terbentuk, pesan diterima lewat Wi-Fi dalam Mode Pesawat; laporan owner 2026-11-28 |
 | QA independen | Lokal: `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` → `BUILD SUCCESSFUL`, 7/7 test. CI: `android-lab.yml` sukses di commit `0526fe1`. |
 | Memori mesin | 2,0 GB RAM, swap tidak diizinkan; build memakai heap Gradle 512 MB |
 | Prosedur instalasi | [`setup-env-almalinux.sh`](../tools/scripts/setup-env-almalinux.sh) |
@@ -62,7 +62,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada; **bukti te
 
 ## 3. Prioritas dan risiko terbuka
 
-**Prioritas saat ini:** (1) konfirmasi apakah internet benar-benar dimatikan saat uji dua perangkat, (2) ulangi uji dengan internet mati bila belum, (3) lanjut ke POC-05/06 audio & PTT dan POC-07 keamanan. Tidak ada klaim "bekerja tanpa internet" sampai dikonfirmasi.
+**Prioritas saat ini:** lanjut ke **POC-05/06 audio & PTT** dan **POC-07 keamanan**. Klaim offline untuk pertukaran pesan dasar sudah terbukti (Mode Pesawat), tetapi belum untuk audio, grup, relay, atau operasi background. Angka latency/throughput/baterai belum diukur.
 
 | Risiko belum selesai | Dampak | Pemilik |
 | --- | --- | --- |

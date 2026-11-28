@@ -54,7 +54,8 @@ Semua perubahan signifikan dicatat di sini. Format mengikuti prinsip *Keep a Cha
 - OPPO A60 (CPH2631, Android 14): aplikasi terbuka, semua izin Nearby diberikan, dan `startDiscovery` berhasil dengan `Strategy.P2P_CLUSTER`.
 - Kapabilitas lokal terbaca: protokol v1, Wi-Fi P2P tersedia, Wi-Fi Aware tidak tersedia, BLE tersedia, audio belum ada, background relay terbatas.
 - **2026-11-28:** uji dua Android oleh owner — **peer ditemukan, koneksi terbentuk, pesan uji diterima lewat Wi-Fi**. POC-02/03/04 dinyatakan berhasil di perangkat.
-- Status internet-mati saat uji belum dikonfirmasi, jadi klaim "offline" belum dibuat. Belum ada pengukuran latency/throughput/baterai.
+- **2026-11-28 (uji ulang):** Mode Pesawat, data seluler mati, Wi-Fi tidak terhubung router, Bluetooth/Wi-Fi aktif → **peer ketemu, connected, pesan `halo offline` diterima**. Ini bukti nyata pertama klaim komunikasi tanpa internet untuk pesan teks dasar.
+- Belum ada pengukuran latency/throughput/baterai, dan belum ada bukti offline untuk audio/PTT, grup, relay, atau background.
 
 ### Belum dilakukan
 

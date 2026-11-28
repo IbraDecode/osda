@@ -20,7 +20,7 @@
 | POC-01 | Environment validation | Membuktikan mesin dapat membangun dan memasang APK | Toolchain terdeteksi; OPPO A60 muncul di `adb devices` (status `device`); perangkat menerima APK | **Sebagian** — build APK lulus, perangkat belum |
 | POC-02 | Discovery | Dua Android saling menemukan tanpa internet | Kedua perangkat mendeteksi peer dan menampilkan identitas lokal | **BERHASIL di perangkat** — peer ditemukan (2026-11-28). Status internet-mati belum dikonfirmasi |
 | POC-03 | Connection | Koneksi langsung P2P terbentuk | Koneksi established, status terbaca, putus terdeteksi | **BERHASIL di perangkat** — koneksi terbentuk lewat Wi-Fi |
-| POC-04 | Data transfer | Pertukaran data biner tanpa server | Payload kecil terkirim dua arah dengan integritas terjaga | **Berhasil dengan internet menyala** — pesan uji diterima. Uji mode pesawat (tanpa internet) belum dilakukan; integritas biner belum diukur |
+| POC-04 | Data transfer | Pertukaran data biner tanpa server | Payload kecil terkirim dua arah dengan integritas terjaga | **BERHASIL TANPA INTERNET** — uji Mode Pesawat (Wi-Fi + Bluetooth aktif, data mati, Wi-Fi tidak ke router): pesan `halo offline` diterima. Integritas payload besar belum diukur |
 | POC-05 | Audio | Pipeline Opus capture → encode → decode → playback | Audio dapat didengar di perangkat lain; metrik dicatat, bukan dikarang | Belum dimulai |
 | POC-06 | PTT | Push-to-talk foreground 1:1 | Tombol menekan/menelepas menghasilkan suara yang terdengar; perilaku background dicatat apa adanya | Belum dimulai |
 | POC-07 | Security | Identitas, pairing QR, fingerprint, enkripsi | Fingerprint tidak cocok → pairing ditolak; payload dienkripsi; tidak ada kunci di log | Belum dimulai |
