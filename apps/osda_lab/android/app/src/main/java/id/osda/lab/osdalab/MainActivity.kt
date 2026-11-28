@@ -131,6 +131,7 @@ class MainActivity : Activity() {
     // Tidak ada koordinasi antarperangkat → tabrakan PTT masih bisa terjadi.
     private var pttAktif = false
     private var hitunganAudioDiterima = 0L
+    private var hitunganPcmDiterima = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -651,6 +652,18 @@ class MainActivity : Activity() {
                     val ringkas = audio?.statistikJitter().orEmpty()
                     tambahLog(
                         "Audio dari ${envelope.senderId}: seq=${envelope.sequenceNumber}, " +
+                            "${envelope.payload.size - 1} byte. $ringkas"
+                    )
+                }
+            }
+            OsdaVoice.PCM -> {
+                // Jalur utama POC: PCM 16-bit 640 byte/frame langsung ke AudioTrack.
+                audio?.enqueueVoicePacket(envelope)
+                hitunganPcmDiterima++
+                if (hitunganPcmDiterima % 50L == 0L) {
+                    val ringkas = audio?.statistikPcm().orEmpty()
+                    tambahLog(
+                        "Audio PCM dari ${envelope.senderId}: seq=${envelope.sequenceNumber}, " +
                             "${envelope.payload.size - 1} byte. $ringkas"
                     )
                 }
