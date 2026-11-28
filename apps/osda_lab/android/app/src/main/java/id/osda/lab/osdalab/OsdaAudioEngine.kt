@@ -10,6 +10,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.sin
 
 /**
  * Pembungkus sederhana untuk payload `VOICE` di dalam envelope OSP v1 sementara.
@@ -64,23 +65,23 @@ object OsdaVoice {
 }
 
 /**
- * Pipeline audio eksperimen POC-05 (ADR-0007 Opus, ADR-0008 tahapan terpisah).
+ * Pipeline audio eksperimen POC-05 + build diagnostik untuk POC-06 (ADR-0007/0008).
  *
  *   AudioRecord (PCM 16-bit 16 kHz mono, 20 ms)
  *     → MediaCodec encoder Opus ~24 kbps
  *     → callback envelope VOICE (hop_limit = 0, BELUM enkripsi)
  *     → transport (saat ini reliable, lihat keterbatasan README)
  *     → OsdaJitterBuffer (urutan + dedup + PLC sederhana)
- *     → MediaCodec decoder Opus
- *     → AudioTrack MODE_STREAM low-latency
+ *     → MediaCodec decoder Opus (DIBUAT SETELAH csd0/CONFIG diterima)
+ *     → AudioTrack MODE_STREAM low-latency, volume 1f
  *
- * STATUS: kode ini BELUM diuji di perangkat. Tidak ada klaim audio/PTT berhasil.
- * Seluruh thread dibungkus try/catch supaya kegagalan audio tidak menjatuhkan
- * aktivitas yang sudah terbukti untuk teks.
+ * PERUBAHAN DIAGNOSTIK: decoder tidak lagi dibuat saat aplikasi mulai. Accumulator
+ * `csd0` dari encoder peer disimpan lebih dulu, lalu decoder dibuat/dikonfigurasi
+ * dengan `format.setByteBuffer("csd0", ...)`. Hanya thread playback yang memegang
+ * referensi decoder; thread lain tidak pernah membaca decoder aktif.
  *
- * @param pengirimId dipakai sebagai `sender_id` envelope yang dibuat engine.
- * @param onPaket dipanggil untuk setiap envelope siap dikirim (sudah OSP v1).
- * @param onLog log ringkas untuk UI; TIDAK pernah mencetak isi audio.
+ * STATUS: suara belum terbukti terdengar di HP. Tombol uji lokal dipakai untuk
+ * memisahkan masalah speaker, izin mic, dan ketersediaan MediaCodec Opus.
  */
 class OsdaAudioEngine(
     private val pengirimId: String,
@@ -96,19 +97,26 @@ class OsdaAudioEngine(
         private const val SAMPEL_PER_FRAME = SAMPLE_RATE * FRAME_MS / 1000 // 320 sampel
         private const val PCM_BYTES_PER_FRAME = SAMPEL_PER_FRAME * 2 // 16-bit = 640 byte
         private const val FRAME_US = FRAME_MS * 1000L
+        private const val JUMLAH_FRAME_UJI = 50 // ~1 detik pada 20 ms/frame
 
         /**
          * PLC SEDERHANA: bila frame belum tersedia, pemutar menyisipkan diam
          * maksimal 10 frame (200 ms). Setelah itu berhenti menyisipkan diam agar
-         * tidak memutar audio lama/hepeng terus-menerus. Ini BUKAN PLC Opus asli
-         * dan bukan hasil pengukuran kualitas.
+         * tidak memutar audio lama/hepeng terus-menerus. Bukan PLC Opus asli.
          */
         private const val PLC_MAKSIMAL_FRAME = 10
     }
 
     private val jitter = OsdaJitterBuffer()
     private val urutan = AtomicLong(1L)
+
+    /** Melindungi csd0/csd1 dan flag konfigurasi yang ditulis dari thread UI. */
     private val kunciCsd = Any()
+    private var csd0: ByteArray? = null
+    private var csd1: ByteArray? = null
+
+    @Volatile
+    private var konfigurasiDiterima = false
 
     @Volatile
     private var berjalan = false
@@ -116,19 +124,20 @@ class OsdaAudioEngine(
     @Volatile
     private var merekam = false
 
+    // Counter diagnostik lokal; hanya ditulis thread playback (dibaca untuk log).
     @Volatile
-    private var csd0: ByteArray? = null
+    private var frameMasukDecoder = 0L
 
     @Volatile
-    private var csd1: ByteArray? = null
+    private var pcmDitulis = 0L
 
     @Volatile
-    private var decoderAktif: MediaCodec? = null
+    private var dekodeGagal = 0L
 
     private var utasTangkap: Thread? = null
     private var utasPutar: Thread? = null
 
-    /** Mulai sisi penerima. Aman dipanggil sebelum ada peer; tidak memblokir UI. */
+    /** Mulai sisi penerima. AudioTrack dibuat dulu; decoder menunggu csd0. */
     @Synchronized
     fun startPlayback() {
         if (berjalan) return
@@ -158,7 +167,7 @@ class OsdaAudioEngine(
         utasTangkap = null
     }
 
-    /** Hentikan kedua arah dan bersihkan semua sumber daya tanpa melempar exception. */
+    /** Hentikan kedua arah dan bersihkan sumber daya tanpa melempar exception. */
     fun stop() {
         stopCapture()
         berjalan = false
@@ -168,35 +177,25 @@ class OsdaAudioEngine(
         synchronized(kunciCsd) {
             csd0 = null
             csd1 = null
+            konfigurasiDiterima = false
         }
     }
 
     fun sedangMerekam(): Boolean = merekam
 
     /**
-     * Terima csd0/csd1 dari peer. Bila decoder sudah berjalan, konfigurasi
-     * disuntikkan sebagai buffer CODEC_CONFIG; bila belum, dipakai saat configure.
+     * Terima csd0/csd1 dari peer. TIDAK lagi menyuntik buffer ke decoder yang
+     * sudah jalan: participant playback yang membuat decoder baru dengan csd
+     * dipasang lewat `MediaFormat.setByteBuffer` saat `configure`.
      */
     fun terimaKonfigurasi(csd0Peer: ByteArray?, csd1Peer: ByteArray?) {
-        if (csd0Peer == null || csd0Peer.isEmpty()) return
+        val panjang = csd0Peer?.size ?: 0
+        onLog("Konfigurasi Opus diterima: csd0=$panjang byte")
+        if (csd0Peer == null) return
         synchronized(kunciCsd) {
             csd0 = csd0Peer.copyOf()
             csd1 = csd1Peer?.copyOf()
-        }
-        val codec = decoderAktif ?: return
-        try {
-            val indeks = codec.dequeueInputBuffer(50_000L)
-            if (indeks < 0) return
-            val buffer = codec.getInputBuffer(indeks) ?: return
-            buffer.clear()
-            buffer.put(csd0Peer)
-            if (csd1Peer != null) buffer.put(csd1Peer)
-            buffer.flip()
-            codec.queueInputBuffer(
-                indeks, 0, buffer.remaining(), 0L, MediaCodec.BUFFER_FLAG_CODEC_CONFIG
-            )
-        } catch (e: Exception) {
-            onLog("Gagal menyuntik konfigurasi Opus ke decoder: ${e.javaClass.simpleName}")
+            konfigurasiDiterima = true
         }
     }
 
@@ -210,11 +209,15 @@ class OsdaAudioEngine(
         jitter.offer(sequence, opus)
     }
 
-    /** Ringkasan counter lokal untuk log UI; bukan metrik performa jaringan. */
+    /** Ringkasan counter jitter untuk log UI; bukan metrik performa jaringan. */
     fun statistikJitter(): String =
         "jitter: antrean=${jitter.size()} late=${jitter.jumlahTerlambat()} " +
             "dup=${jitter.jumlahDuplikat()} gap=${jitter.jumlahGap()} " +
             "buang=${jitter.jumlahDibuang()}"
+
+    /** Ringkasan counter decoder; dipakai log berkala "Dekode: ...". */
+    fun statistikDekode(): String =
+        "Dekode: masuk=$frameMasukDecoder, PCM ditulis=$pcmDitulis, decoder gagal=$dekodeGagal"
 
     // ---------------------------------------------------------------------
     // Pengirim
@@ -250,6 +253,7 @@ class OsdaAudioEngine(
             }
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
+            onLog("Encoder Opus siap, csd0=0 byte (menunggu INFO_OUTPUT_FORMAT_CHANGED)")
             record.startRecording()
 
             val pcm = ByteArray(PCM_BYTES_PER_FRAME)
@@ -269,11 +273,7 @@ class OsdaAudioEngine(
             }
             onLog("Tangkap audio dihentikan.")
         } catch (e: Throwable) {
-            // Gagal di perangkat tidak boleh membuat Activity mati.
-            onLog(
-                "Audio tangkap gagal (BELUM diuji di perangkat): " +
-                    "${e.javaClass.simpleName}: ${e.message}"
-            )
+            onLog("Audio tangkap gagal: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             diamkan { record?.stop() }
             record?.release()
@@ -305,23 +305,22 @@ class OsdaAudioEngine(
                         csd0 = baru0
                         csd1 = baru1
                     }
+                    onLog("Encoder Opus siap, csd0=${baru0?.size ?: 0} byte")
                     if (baru0 != null) kirimKonfigurasi(baru0, baru1)
                 }
-                MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> Unit
                 else -> {
-                    if (indeks >= 0) {
-                        val buffer = codec.getOutputBuffer(indeks)
-                        val codecConfig = (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
-                        if (buffer != null && info.size > 0 && !codecConfig) {
-                            val paket = ByteArray(info.size)
-                            buffer.clear()
-                            buffer.position(info.offset)
-                            buffer.limit(info.offset + info.size)
-                            buffer.get(paket)
-                            kirimAudio(paket)
-                        }
-                        codec.releaseOutputBuffer(indeks, false)
+                    if (indeks < 0) return // INFO_OUTPUT_BUFFERS_CHANGED dan sejenisnya
+                    val buffer = codec.getOutputBuffer(indeks)
+                    val codecConfig = (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                    if (buffer != null && info.size > 0 && !codecConfig) {
+                        val paket = ByteArray(info.size)
+                        buffer.clear()
+                        buffer.position(info.offset)
+                        buffer.limit(info.offset + info.size)
+                        buffer.get(paket)
+                        kirimAudio(paket)
                     }
+                    codec.releaseOutputBuffer(indeks, false)
                 }
             }
         }
@@ -358,63 +357,96 @@ class OsdaAudioEngine(
 
     private fun loopPutar() {
         var track: AudioTrack? = null
-        var decoder: MediaCodec? = null
+        var codec: MediaCodec? = null
+        var csdDigunakan: ByteArray? = null
+        val mulaiMs = System.currentTimeMillis()
+        var tungguDicatat = 0
+        var gagalBuatDecoder = 0
         try {
-            val minimum = AudioTrack.getMinBufferSize(
-                SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
-            )
-            if (minimum <= 0) throw IllegalStateException("AudioTrack.getMinBufferSize = $minimum")
-
-            val atribut = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-            val formatAudio = AudioFormat.Builder()
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(SAMPLE_RATE)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                .build()
-            val pembangun = AudioTrack.Builder()
-                .setAudioAttributes(atribut)
-                .setAudioFormat(formatAudio)
-                .setBufferSizeInBytes(maxOf(minimum, PCM_BYTES_PER_FRAME * 4))
-                .setTransferMode(AudioTrack.MODE_STREAM)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                pembangun.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-            }
-            val audioTrack = pembangun.build()
+            val audioTrack = buatAudioTrack()
             track = audioTrack
-            audioTrack.play()
-
-            val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
-            decoder = codec
-            decoderAktif = codec
-            val format = MediaFormat().apply {
-                setString(MediaFormat.KEY_MIME, MediaFormat.MIMETYPE_AUDIO_OPUS)
-                setInteger(MediaFormat.KEY_SAMPLE_RATE, SAMPLE_RATE)
-                setInteger(MediaFormat.KEY_CHANNEL_COUNT, CHANNEL_COUNT)
-            }
-            val (csd0Awal, csd1Awal) = synchronized(kunciCsd) { csd0 to csd1 }
-            if (csd0Awal != null) format.setByteBuffer("csd0", ByteBuffer.wrap(csd0Awal))
-            if (csd1Awal != null) format.setByteBuffer("csd1", ByteBuffer.wrap(csd1Awal))
-            codec.configure(format, null, null, 0)
-            codec.start()
-
             val info = MediaCodec.BufferInfo()
             var waktu = 0L
             var plcBerturut = 0
+
             while (berjalan) {
+                val (c0, c1) = synchronized(kunciCsd) { csd0 to csd1 }
+
+                // Decoder dibuat ulang bila csd berubah (misalnya sesi PTT baru).
+                val butuhDecoderBaru = codec == null ||
+                    (konfigurasiDiterima && !sama(csdDigunakan, c0))
+
+                if (butuhDecoderBaru) {
+                    if (!konfigurasiDiterima) {
+                        // Fallback: kalau audio sudah mengantre >2 detik tanpa csd,
+                        // tetap coba decoder tanpa csd agar error terlihat di layar.
+                        val adaAudio = jitter.size() > 0
+                        val sudahLama = System.currentTimeMillis() - mulaiMs > 2_000L
+                        if (!(adaAudio && sudahLama)) {
+                            if (++tungguDicatat % 50 == 0) {
+                                onLog("Menunggu csd0 dari peer... antrean=${jitter.size()}")
+                            }
+                            Thread.sleep(20)
+                            continue
+                        }
+                        onLog("Fallback: decoder dibuat tanpa csd0 karena audio sudah tiba.")
+                    }
+
+                    diamkan { codec?.stop() }
+                    codec?.release()
+                    codec = null
+                    try {
+                        val baru = buatDecoder(c0, c1)
+                        codec = baru
+                        csdDigunakan = c0?.copyOf()
+                        onLog("Decoder Opus siap, csd0=${if (c0 != null) "ada (${c0.size} byte)" else "tiada"}")
+                    } catch (e: Throwable) {
+                        dekodeGagal++
+                        if (++gagalBuatDecoder % 5 == 1) {
+                            onLog("Gagal membuat decoder Opus: ${e.javaClass.simpleName}: ${e.message}")
+                        }
+                        Thread.sleep(200)
+                        continue
+                    }
+                }
+
+                if (codec == null) continue
+                val aktif = codec
                 val frame = jitter.nextFrame()
                 if (frame != null) {
                     plcBerturut = 0
-                    val indeks = codec.dequeueInputBuffer(20_000L)
-                    if (indeks >= 0) {
-                        val buffer = codec.getInputBuffer(indeks) ?: break
+                    val indeks = try {
+                        aktif.dequeueInputBuffer(20_000L)
+                    } catch (e: Exception) {
+                        dekodeGagal++
+                        onLog("dequeueInputBuffer gagal: ${e.javaClass.simpleName}: ${e.message}")
+                        -1
+                    }
+                    val buffer = if (indeks >= 0) {
+                        try {
+                            aktif.getInputBuffer(indeks)
+                        } catch (e: Exception) {
+                            dekodeGagal++
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                    if (buffer == null) {
+                        if (indeks >= 0) dekodeGagal++
+                    } else {
                         buffer.clear()
                         buffer.put(frame.data)
                         buffer.flip()
-                        codec.queueInputBuffer(indeks, 0, frame.data.size, waktu, 0)
-                        waktu += FRAME_US
+                        try {
+                            aktif.queueInputBuffer(indeks, 0, frame.data.size, waktu, 0)
+                            waktu += FRAME_US
+                            frameMasukDecoder++
+                            if (frameMasukDecoder % 50L == 0L) onLog(statistikDekode())
+                        } catch (e: Exception) {
+                            dekodeGagal++
+                            onLog("queueInputBuffer gagal: ${e.javaClass.simpleName}: ${e.message}")
+                        }
                     }
                 } else if (plcBerturut < PLC_MAKSIMAL_FRAME) {
                     // PLC sederhana: diam 20 ms, bukan mengulang audio lama.
@@ -424,37 +456,122 @@ class OsdaAudioEngine(
                     // Batas PLC tercapai: jangan menulis apa pun sampai audio kembali.
                     Thread.sleep(FRAME_MS.toLong())
                 }
-                drainDecoder(codec, info, audioTrack)
+                drainDecoder(aktif, info, audioTrack)
             }
-            onLog("Putar audio dihentikan.")
+            onLog("Putar audio dihentikan. ${statistikDekode()}")
         } catch (e: Throwable) {
-            onLog(
-                "Audio putar gagal (BELUM diuji di perangkat): " +
-                    "${e.javaClass.simpleName}: ${e.message}"
-            )
+            onLog("Audio putar gagal: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
-            decoderAktif = null
-            diamkan { decoder?.stop() }
-            decoder?.release()
+            diamkan { codec?.stop() }
+            codec?.release()
             diamkan { track?.stop() }
             track?.release()
         }
     }
 
+    /** AudioTrack MODE_STREAM, volume penuh, sudah `play()`. Dipakai juga uji lokal. */
+    private fun buatAudioTrack(untukUji: Boolean = false): AudioTrack {
+        val minimum = AudioTrack.getMinBufferSize(
+            SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minimum <= 0) throw IllegalStateException("AudioTrack.getMinBufferSize = $minimum")
+
+        // Uji lokal memakai USAGE_MEDIA agar terdengar lewat speaker/volume media;
+        // jalur PTT tetap USAGE_VOICE_COMMUNICATION seperti semula.
+        val atribut = AudioAttributes.Builder()
+            .setUsage(
+                if (untukUji) AudioAttributes.USAGE_MEDIA
+                else AudioAttributes.USAGE_VOICE_COMMUNICATION
+            )
+            .setContentType(
+                if (untukUji) AudioAttributes.CONTENT_TYPE_MUSIC
+                else AudioAttributes.CONTENT_TYPE_SPEECH
+            )
+            .build()
+        val formatAudio = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(SAMPLE_RATE)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .build()
+        val pembangun = AudioTrack.Builder()
+            .setAudioAttributes(atribut)
+            .setAudioFormat(formatAudio)
+            .setBufferSizeInBytes(maxOf(minimum, PCM_BYTES_PER_FRAME * 4))
+            .setTransferMode(AudioTrack.MODE_STREAM)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            pembangun.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+        }
+        val track = pembangun.build()
+        track.setVolume(1f)
+        track.play()
+        onLog(
+            "AudioTrack siap: state=${track.state} playState=${track.playState} " +
+                "mode=STREAM volume=1f minBuffer=$minimum " +
+                "usage=${if (untukUji) "MEDIA" else "VOICE"}"
+        )
+        return track
+    }
+
+    /** Decoder Opus baru, dengan csd0/csd1 dipasang di format saat configure. */
+    private fun buatDecoder(c0: ByteArray?, c1: ByteArray?): MediaCodec {
+        val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
+        try {
+            val format = MediaFormat().apply {
+                setString(MediaFormat.KEY_MIME, MediaFormat.MIMETYPE_AUDIO_OPUS)
+                setInteger(MediaFormat.KEY_SAMPLE_RATE, SAMPLE_RATE)
+                setInteger(MediaFormat.KEY_CHANNEL_COUNT, CHANNEL_COUNT)
+            }
+            if (c0 != null && c0.isNotEmpty()) {
+                format.setByteBuffer("csd0", ByteBuffer.wrap(c0.copyOf()))
+            }
+            if (c1 != null && c1.isNotEmpty()) {
+                format.setByteBuffer("csd1", ByteBuffer.wrap(c1.copyOf()))
+            }
+            codec.configure(format, null, null, 0)
+            codec.start()
+            return codec
+        } catch (e: Throwable) {
+            try {
+                codec.release()
+            } catch (_: Exception) {
+                // Diabaikan; exception asli yang lebih penting.
+            }
+            throw e
+        }
+    }
+
+    private fun sama(a: ByteArray?, b: ByteArray?): Boolean =
+        if (a == null || b == null) a === b else a.contentEquals(b)
+
     private fun tulisDiam(track: AudioTrack) {
         val diam = ByteArray(PCM_BYTES_PER_FRAME)
-        val ditulis = track.write(diam, 0, diam.size)
-        if (ditulis < 0) onLog("AudioTrack.write gagal: $ditulis")
+        val ditulis = try {
+            track.write(diam, 0, diam.size)
+        } catch (e: Exception) {
+            dekodeGagal++
+            onLog("AudioTrack.write (diam) gagal: ${e.javaClass.simpleName}: ${e.message}")
+            return
+        }
+        if (ditulis < 0) {
+            dekodeGagal++
+            onLog("AudioTrack.write (diam) gagal: $ditulis")
+        }
     }
 
     private fun drainDecoder(codec: MediaCodec, info: MediaCodec.BufferInfo, track: AudioTrack) {
         while (true) {
-            when (val indeks = codec.dequeueOutputBuffer(info, 2_000L)) {
+            val indeks = try {
+                codec.dequeueOutputBuffer(info, 2_000L)
+            } catch (e: Exception) {
+                dekodeGagal++
+                onLog("dequeueOutputBuffer gagal: ${e.javaClass.simpleName}: ${e.message}")
+                return
+            }
+            when (indeks) {
                 MediaCodec.INFO_TRY_AGAIN_LATER -> return
                 MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> Unit
-                MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> Unit
                 else -> {
-                    if (indeks < 0) return
+                    if (indeks < 0) continue // INFO_OUTPUT_BUFFERS_CHANGED dan sejenisnya
                     val buffer = codec.getOutputBuffer(indeks)
                     if (buffer != null && info.size > 0) {
                         val pcm = ByteArray(info.size)
@@ -463,7 +580,12 @@ class OsdaAudioEngine(
                         buffer.limit(info.offset + info.size)
                         buffer.get(pcm)
                         val ditulis = track.write(pcm, 0, pcm.size)
-                        if (ditulis < 0) onLog("AudioTrack.write gagal: $ditulis")
+                        if (ditulis < 0) {
+                            dekodeGagal++
+                            onLog("AudioTrack.write (PCM) gagal: $ditulis")
+                        } else {
+                            pcmDitulis++
+                        }
                     }
                     codec.releaseOutputBuffer(indeks, false)
                 }
@@ -475,7 +597,206 @@ class OsdaAudioEngine(
         try {
             aksi()
         } catch (e: Exception) {
-            onLog("Gagal membersihkan sumber daya audio: ${e.javaClass.simpleName}")
+            onLog("Gagal membersihkan sumber daya audio: ${e.javaClass.simpleName}: ${e.message}")
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // Diagnostik lokal: TANPA jaringan, dipanggil dari tombol UI
+    // ---------------------------------------------------------------------
+
+    /** Nada 440 Hz selama ~1 detik langsung ke speaker. */
+    fun ujiSpeaker() {
+        Thread({
+            var track: AudioTrack? = null
+            try {
+                track = buatAudioTrack(untukUji = true)
+                val totalSampel = SAMPLE_RATE
+                var offset = 0
+                var ditulisSemua = 0
+                while (offset < totalSampel) {
+                    val jumlah = minOf(SAMPEL_PER_FRAME, totalSampel - offset)
+                    val pcm = ByteArray(jumlah * 2)
+                    for (i in 0 until jumlah) {
+                        val nilai = (sin(2.0 * Math.PI * 440.0 * (offset + i) / SAMPLE_RATE) * 12000).toInt()
+                        val pendek = nilai.toShort()
+                        pcm[i * 2] = pendek.toByte()
+                        pcm[i * 2 + 1] = (nilai shr 8).toByte()
+                    }
+                    val ditulis = track.write(pcm, 0, pcm.size)
+                    if (ditulis < 0) throw IllegalStateException("AudioTrack.write = $ditulis")
+                    offset += jumlah
+                    ditulisSemua += jumlah
+                }
+                onLog("Uji speaker selesai: $ditulisSemua sampel 440 Hz ditulis.")
+            } catch (e: Throwable) {
+                onLog("Uji speaker GAGAL: ${e.javaClass.simpleName}: ${e.message}")
+            } finally {
+                diamkan { track?.stop() }
+                track?.release()
+            }
+        }, "OSDA-Uji-Speaker").apply { isDaemon = true; start() }
+    }
+
+    /** Rekam ~1 detik → encode Opus → decode Opus → putar di HP yang sama. */
+    fun ujiOpusLokal() {
+        if (merekam) {
+            onLog("Uji Opus lokal dibatalkan: PTT sedang aktif.")
+            return
+        }
+        Thread({
+            var record: AudioRecord? = null
+            var encoder: MediaCodec? = null
+            var decoder: MediaCodec? = null
+            var track: AudioTrack? = null
+            try {
+                val minimum = AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+                )
+                if (minimum <= 0) throw IllegalStateException("AudioRecord.getMinBufferSize = $minimum")
+
+                val rec = AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minimum, PCM_BYTES_PER_FRAME * 4)
+                )
+                if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                    throw IllegalStateException("AudioRecord gagal diinisialisasi")
+                }
+                record = rec
+
+                val enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
+                encoder = enc
+                val formatEnc = MediaFormat().apply {
+                    setString(MediaFormat.KEY_MIME, MediaFormat.MIMETYPE_AUDIO_OPUS)
+                    setInteger(MediaFormat.KEY_SAMPLE_RATE, SAMPLE_RATE)
+                    setInteger(MediaFormat.KEY_CHANNEL_COUNT, CHANNEL_COUNT)
+                    setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
+                }
+                enc.configure(formatEnc, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                enc.start()
+                onLog("Uji Opus lokal: encoder siap, merekam ${JUMLAH_FRAME_UJI} frame.")
+                rec.startRecording()
+
+                val paket = mutableListOf<ByteArray>()
+                var c0: ByteArray? = null
+                var c1: ByteArray? = null
+                val pcm = ByteArray(PCM_BYTES_PER_FRAME)
+                val info = MediaCodec.BufferInfo()
+                var waktu = 0L
+
+                for (frame in 0 until JUMLAH_FRAME_UJI) {
+                    if (!bacaPenuhLokal(rec, pcm)) break
+                    val indeks = enc.dequeueInputBuffer(50_000L)
+                    if (indeks < 0) continue
+                    val buffer = enc.getInputBuffer(indeks) ?: break
+                    buffer.clear()
+                    buffer.put(pcm)
+                    buffer.flip()
+                    enc.queueInputBuffer(indeks, 0, pcm.size, waktu, 0)
+                    waktu += FRAME_US
+
+                    while (true) {
+                        when (val keluar = enc.dequeueOutputBuffer(info, 0)) {
+                            MediaCodec.INFO_TRY_AGAIN_LATER -> break
+                            MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                                val f = enc.outputFormat
+                                c0 = if (f.containsKey("csd0")) salin(f.getByteBuffer("csd0")) else null
+                                c1 = if (f.containsKey("csd1")) salin(f.getByteBuffer("csd1")) else null
+                            }
+                            else -> {
+                                if (keluar < 0) continue
+                                val keluarBuffer = enc.getOutputBuffer(keluar)
+                                val codecConfig =
+                                    (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                                if (keluarBuffer != null && info.size > 0 && !codecConfig) {
+                                    val isi = ByteArray(info.size)
+                                    keluarBuffer.clear()
+                                    keluarBuffer.position(info.offset)
+                                    keluarBuffer.limit(info.offset + info.size)
+                                    keluarBuffer.get(isi)
+                                    paket.add(isi)
+                                }
+                                enc.releaseOutputBuffer(keluar, false)
+                            }
+                        }
+                    }
+                }
+                onLog(
+                    "Uji Opus lokal: ${paket.size} packet, csd0=${c0?.size ?: 0} byte, " +
+                        "csd1=${c1?.size ?: 0} byte."
+                )
+                if (paket.isEmpty()) throw IllegalStateException("encoder tidak menghasilkan packet Opus")
+
+                val audioTrack = buatAudioTrack(untukUji = true)
+                track = audioTrack
+                val dec = buatDecoder(c0, c1)
+                decoder = dec
+
+                var pcmFrame = 0
+                var pts = 0L
+                for (p in paket) {
+                    val indeks = dec.dequeueInputBuffer(50_000L)
+                    if (indeks < 0) continue
+                    val buffer = dec.getInputBuffer(indeks) ?: break
+                    buffer.clear()
+                    buffer.put(p)
+                    buffer.flip()
+                    dec.queueInputBuffer(indeks, 0, p.size, pts, 0)
+                    pts += FRAME_US
+
+                    while (true) {
+                        when (val keluar = dec.dequeueOutputBuffer(info, 2_000L)) {
+                            MediaCodec.INFO_TRY_AGAIN_LATER -> break
+                            MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> Unit
+                            else -> {
+                                if (keluar < 0) continue
+                                val keluarBuffer = dec.getOutputBuffer(keluar)
+                                if (keluarBuffer != null && info.size > 0) {
+                                    val pcmKeluar = ByteArray(info.size)
+                                    keluarBuffer.clear()
+                                    keluarBuffer.position(info.offset)
+                                    keluarBuffer.limit(info.offset + info.size)
+                                    keluarBuffer.get(pcmKeluar)
+                                    val ditulis = audioTrack.write(pcmKeluar, 0, pcmKeluar.size)
+                                    if (ditulis < 0) {
+                                        throw IllegalStateException("AudioTrack.write (uji) = $ditulis")
+                                    }
+                                    pcmFrame++
+                                }
+                                dec.releaseOutputBuffer(keluar, false)
+                            }
+                        }
+                    }
+                }
+                onLog(
+                    "Uji Opus lokal SELESAI: ${paket.size} packet → $pcmFrame frame PCM " +
+                        "dikirim ke speaker. Dengarkan apakah suara terdengar."
+                )
+            } catch (e: Throwable) {
+                onLog("Uji Opus lokal GAGAL: ${e.javaClass.simpleName}: ${e.message}")
+            } finally {
+                diamkan { decoder?.stop() }
+                decoder?.release()
+                diamkan { encoder?.stop() }
+                encoder?.release()
+                diamkan { record?.stop() }
+                record?.release()
+                diamkan { track?.stop() }
+                track?.release()
+            }
+        }, "OSDA-Uji-Opus-Lokal").apply { isDaemon = true; start() }
+    }
+
+    private fun bacaPenuhLokal(record: AudioRecord, target: ByteArray): Boolean {
+        var total = 0
+        while (total < target.size) {
+            val dibaca = record.read(target, total, target.size - total)
+            if (dibaca < 0) return false
+            total += dibaca
+        }
+        return true
     }
 }

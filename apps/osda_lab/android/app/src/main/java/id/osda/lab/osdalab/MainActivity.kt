@@ -482,6 +482,43 @@ class MainActivity : Activity() {
         }
         root.addView(statusPtt, parameterWrap())
 
+        // Diagnostik TANPA jaringan: memisahkan masalah speaker vs MediaCodec Opus.
+        // Sengaja tidak ikut dinonaktifkan bila Play Services bermasalah.
+        val barisDiagnostik = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        barisDiagnostik.addView(
+            Button(this).apply {
+                text = "Uji Speaker"
+                isAllCaps = false
+                setOnClickListener {
+                    val mesin = audio
+                    if (mesin == null) {
+                        tambahLog("Engine audio belum siap; uji speaker tidak dijalankan.")
+                    } else {
+                        tambahLog("Uji speaker: memutar nada 440 Hz ~1 detik.")
+                        mesin.ujiSpeaker()
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+        barisDiagnostik.addView(
+            Button(this).apply {
+                text = "Uji Opus Lokal"
+                isAllCaps = false
+                setOnClickListener {
+                    val mesin = audio
+                    if (mesin == null) {
+                        tambahLog("Engine audio belum siap; uji Opus lokal tidak dijalankan.")
+                    } else {
+                        tambahLog("Uji Opus lokal: rekam → encode → decode → putar di HP ini.")
+                        mesin.ujiOpusLokal()
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+        root.addView(barisDiagnostik, parameterWrap())
+
         // Pengaman: bila tombol PTT dinonaktifkan saat transmit, ACTION_UP bisa
         // tidak sampai ke tombol itu. Root tetap melepaskan PTT bila perlu.
         root.setOnTouchListener { _: View, event: MotionEvent ->

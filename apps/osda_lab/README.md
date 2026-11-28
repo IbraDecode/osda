@@ -12,11 +12,18 @@ Laboratorium ini memvalidasi teknologi **sebelum** diintegrasikan ke OSDA Radio.
 | 02 | Device discovery | Diimplementasikan (advertising + discovery Nearby) | **BERHASIL** — peer ditemukan di 2 Android (2026-11-28) |
 | 03 | Koneksi P2P | Diimplementasikan (request → accept → status) | **BERHASIL** — koneksi terbentuk lewat Wi-Fi |
 | 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **BERHASIL TANPA INTERNET** — pesan `halo offline` diterima dalam Mode Pesawat |
-| 05 | Pipeline audio Opus (capture → encode → jitter → decode → playback) | Diimplementasikan; unit test JVM jitter buffer lulus | **BELUM DIUJI** — tidak ada uji audio di HP |
-| 06 | Push-to-talk (PTT) + floor control lokal | Diimplementasikan (tombol "TEKAN UNTUK BICARA") | **BELUM DIUJI** — koordinasi antarperangkat belum ada |
+| 05 | Pipeline audio Opus (capture → encode → jitter → decode → playback) | Diimplementasikan + build diagnostik (`osda-lab-audio-2`) | **SUARA TIDAK TERDENGAR** pada `osda-lab-audio-1` (2026-11-28); paket audio masuk tetapi frame dibuang |
+| 06 | Push-to-talk (PTT) + floor control lokal | Diimplementasikan (tombol "TEKAN UNTUK BICARA") | PTT diuji owner: sinyal masuk, tetapi **suara tidak terdengar**; floor control lintas perangkat belum ada |
 | 07–10 | Keamanan, grup, relay, stabilitas | Belum ada di laboratorium ini | Belum dimulai |
 
 > **Hasil perangkat (2026-11-28):** setelah perbaikan package name dan izin Nearby, owner menguji dua HP Android: **peer ditemukan, koneksi terbentuk, dan pesan uji diterima lewat Wi-Fi**. Uji pertama masih dengan internet menyala. **Uji ulang dalam Mode Pesawat** (Wi-Fi + Bluetooth tetap aktif, data seluler mati, Wi-Fi tidak terhubung ke router) juga **berhasil**: pesan `halo offline` diterima. Ini adalah bukti nyata pertama untuk klaim *Stay Connected. Without Internet.* — **khusus pertukaran pesan teks dasar**. Belum ada bukti offline untuk audio/PTT, grup, relay, atau background. Belum ada angka latency/throughput/baterai. Enkripsi dan protobuf final juga belum ada.
+>
+> **Hasil audio `osda-lab-audio-1` (2026-11-28, dari owner):** dua HP saling terhubung,
+> PTT ditekan di satu HP, HP lain menerima paket audio (log UI menampilkan
+> `Audio dari <id>: seq=950, 55 byte. jitter: antrean=6 late=0 dup=0 gap=0 buang=943`),
+> tetapi **suara tidak terdengar sama sekali**. Counter `buang` terus bertambah.
+> Artinya transport dan envelope berfungsi; yang belum terbukti adalah decoder/
+> playback. `osda-lab-audio-2` adalah build diagnostik untuk mencari tahu kenapa.
 
 ---
 
@@ -109,34 +116,30 @@ Perintah dijalankan dari `/root/osda/apps/osda_lab/android` dengan `JAVA_HOME`, 
 | 4 | `./gradlew :app:testDebugUnitTest --no-daemon` | `> Task :app:testDebugUnitTest` lalu `BUILD SUCCESSFUL in 15s`; XML: `tests="7" skipped="0" failures="0" errors="0"` | 0 |
 | 5 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug` lalu `BUILD SUCCESSFUL in 36s`; APK: `app/build/outputs/apk/debug/app-debug.apk` (2,8 MB) | 0 |
 
-### Verifikasi POC-05/06 (2026-11-28, dijalankan ulang dengan `--rerun-tasks`)
+### Verifikasi build diagnostik `osda-lab-audio-2` (2026-11-28)
 
-Output asli diringkas berikut. Keduanya dijalankan dari
-`/root/osda/apps/osda_lab/android` dengan variabel environment seperti di atas.
+Perintah dijalankan dari `/root/osda/apps/osda_lab/android` dengan
+`JAVA_HOME`, `ANDROID_HOME`, dan `ANDROID_SDK_ROOT` seperti di atas.
 
 | # | Perintah | Hasil asli | Exit code |
 | --- | --- | --- | --- |
-| 1 | `./gradlew :app:testDebugUnitTest --no-daemon --rerun-tasks` | `> Task :app:testDebugUnitTest`, `BUILD SUCCESSFUL in 25s`, `24 actionable tasks: 24 executed`. XML: `OsdaAudioTest tests="7" skipped="0" failures="0" errors="0"` dan `OsdaEnvelopeTest tests="7" skipped="0" failures="0" errors="0"` → **14 test, 0 gagal, 0 error** | 0 |
-| 2 | `./gradlew :app:assembleDebug --no-daemon --rerun-tasks` | `> Task :app:assembleDebug`, `BUILD SUCCESSFUL in 30s`, `34 actionable tasks: 34 executed` | 0 |
-
-Sebelum iterasi terakhir, percobaan pertama unit test gagal dengan 3 kegagalan
-(`duplikatDitolakDanDihitung`, `gapDihitungSaatNomorTerlewatDanPlcMelewatinya`,
-`frameKedaluwarsaDibuangDanTidakDiputarUlang`); semuanya berupa ekspektasi test
-yang salah terhadap jam yang disuntik, lalu diperbaiki di `OsdaAudioTest.kt`.
+| 1 | `./gradlew :app:testDebugUnitTest --no-daemon` | `> Task :app:testDebugUnitTest`, `BUILD SUCCESSFUL in 19s`, `24 actionable tasks: 5 executed, 19 up-to-date`. XML: `OsdaAudioTest tests="7" skipped="0" failures="0" errors="0"` dan `OsdaEnvelopeTest tests="7" skipped="0" failures="0" errors="0"` → **14 test, 0 gagal, 0 error** | 0 |
+| 2 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug`, `BUILD SUCCESSFUL in 12s`, `34 actionable tasks: 3 executed, 31 up-to-date` | 0 |
 
 APK hasil verifikasi: `app/build/outputs/apk/debug/app-debug.apk`
 
 ```text
-Ukuran: 2940982 byte
-SHA-256: a8e716ac8acb9750bc2772ef93a59fd739532a6161442b7ddb0843c0066b01ab
+Ukuran: 3002702 byte (~2,9 MB)
+SHA-256: 987d86daaeaf2590c27fee7b544d62c7b490acfab5c7d8a2420ca2c80595dd66
 ```
 
-Peringatan kompilasi yang masih muncul: `INFO_OUTPUT_BUFFERS_CHANGED` deprecated
-(pada API 36) di dua tempat di `OsdaAudioEngine.kt`, dan peringatan plugin Kotlin
-AGP 9 seperti sebelumnya. Keduanya bukan kegagalan build.
+Satu error kompilasi terjadi selama iterasi (`Function invocation 'statistikDekode()'
+expected` pada interpolation string) dan sudah diperbaiki menjadi
+`${statistikDekode()}`. Peringatan build yang tersisa hanya peringatan plugin Kotlin
+AGP 9; referensi `INFO_OUTPUT_BUFFERS_CHANGED` yang deprecated sudah dihapus.
 
-Ini **hanya** membuktikan kompilasi dan 14 unit test JVM. **Tidak ada uji audio/
-PTT di perangkat**, jadi POC-05/06 belum dinyatakan berhasil.
+Ini **hanya** membuktikan kompilasi dan 14 unit test JVM. Build diagnostik ini
+**belum dicoba di HP**, jadi tidak ada klaim suara sudah terdengar.
 
 **Verifikasi independen (QA):** perintah `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` dijalankan ulang oleh QA Agent menghasilkan `BUILD SUCCESSFUL in 9s`, `7 tests / 0 failures / 0 errors`, dan APK 2,8 MB. GitHub Actions `OSDA LAB — Unit Test & Build APK` juga **sukses** pada commit `0526fe1` (run `46078697054`). Ini hanya membuktikan kompilasi dan unit test JVM, **bukan** pengujian perangkat.
 
@@ -314,34 +317,86 @@ Enkripsi **belum** ada: ini bukan format final dan jangan dipakai untuk data sen
 
 ### 5.4 Keterbatasan POC-05/06
 
-- **Belum diuji di HP.** `MediaCodec` Opus, `AudioRecord`, dan `AudioTrack`
-  belum pernah dijalankan pada perangkat; kompilasi/test JVM bukan bukti audio.
+- **Sudah diuji sekali di HP, tetapi suara tidak terdengar** (`osda-lab-audio-1`).
+  Paket audio masuk, tetapi frame dibuang; kompilasi/test JVM bukan bukti audio.
 - **Belum enkripsi** (ADR-0010). Payload Opus dikirim apa adanya.
 - **Floor control hanya lokal.** Tidak ada koordinasi antarperangkat, sehingga
   dua HP bisa menekan PTT bersamaan (tabrakan).
 - **Jalur masih reliable.** `NearbyTransport` sengaja tidak diubah dan memakai
   `Payload.fromBytes`; ini bisa menambah latency. Jalur real-time belum dibuat.
 - **Belum ada angka** latency, jitter nyata, MOS, throughput, atau baterai.
-- Decoder Opus disiapkan saat aplikasi mulai. Bila perangkat menolak `configure`
-  tanpa `csd`, pipeline penerima berhenti dan kegagalannya dicatat di log; perilaku
-  ini belum diuji di HP.
+- Build `osda-lab-audio-1` membuat decoder Opus saat aplikasi mulai, sebelum
+  `csd0/csd1` tiba; itu dicurigai sebagai penyebab frame dibuang. Build diagnostik
+  ini menunda pembuatan decoder sampai konfigurasi diterima (lihat 5.5). Perbaikan
+  ini **belum dicoba di HP**.
 - Kapabilitas `audio` pada HELLO sengaja tetap `false` sampai ada bukti di HP.
 - Penanda satu byte adalah format sementara, bukan protobuf final.
 - Tombol Advertising/Discovery/Kirim tidak diubah: mereka tetap meminta hanya
   izin Nearby. `RECORD_AUDIO` diminta terpisah saat PTT.
 
+### 5.5 Diagnosa audio tidak terdengar (build `osda-lab-audio-2`)
+
+Build ini **hanya diagnostik**. Perubahan utama:
+
+1. Decoder Opus **tidak dibuat lagi di `onCreate`**. `OsdaAudioEngine`
+   mengumpulkan `csd0/csd1` lebih dulu, lalu thread playback membuat decoder baru
+   dengan `format.setByteBuffer("csd0", ...)` sebelum `configure()`/`start()`.
+   Bila `csd0` belum tiba, engine menunggu; bila audio sudah mengantre lebih dari
+   2 detik tanpa `csd0`, engine tetap mencoba decoder tanpa csd dan menulis
+   `Fallback: decoder dibuat tanpa csd0 ...` ke layar supaya jelas.
+   Thread lain tidak pernah membaca/menyuntik decoder yang sedang berjalan.
+2. Log tambahan di layar HP (tanpa logcat):
+   - `Encoder Opus siap, csd0=N byte`
+   - `AudioTrack siap: state=... playState=... mode=STREAM volume=1f minBuffer=...`
+   - `Konfigurasi Opus diterima: csd0=N byte`
+   - `Decoder Opus siap, csd0=ada (N byte)` / `csd0=tiada`
+   - `Dekode: masuk=N, PCM ditulis=N, decoder gagal=N` tiap 50 frame
+   - Baris error memuat `javaClass.simpleName` dan `message` apa adanya.
+3. Counter `Dekode` menjawab pertanyaan penting: bila `masuk` tetap 0 sementara
+   `buang` bertambah, frame tidak pernah sampai ke decoder. Bila `masuk` naik
+   tetapi `PCM ditulis` tetap 0, decoder menerima packet tapi tidak menghasilkan
+   PCM (kemungkinan csd/format Opus bermasalah).
+4. `AudioTrack` kini memakai `MODE_STREAM`, `setVolume(1f)`, `play()`, dan
+   state/playState-nya ditulis ke layar.
+
+#### Langkah uji yang diminta owner
+
+1. Pasang APK diagnostik ini di **kedua** HP.
+2. Di **setiap HP**, tekan **Uji Speaker**. Seharusnya terdengar nada 440 Hz
+   sekitar 1 detik. Lihat baris `AudioTrack siap: ... playState=3 ... usage=MEDIA ...` dan
+   `Uji speaker selesai: 16000 sampel ...`.
+   - Bila nada **tidak** terdengar di salah satu HP, masalahnya ada di speaker/
+     volume perangkat, bukan di Opus atau jaringan.
+3. Di **setiap HP**, tekan **Uji Opus Lokal** (merekam ~1 detik, encode+decode
+   Opus di HP yang sama, lalu diputar kembali). Perhatikan baris:
+   `Uji Opus lokal: N packet, csd0=M byte, csd1=K byte` lalu
+   `Uji Opus lokal SELESAI: ... frame PCM ...`.
+   - Bila muncul `Uji Opus lokal GAGAL: <NamaException>: <pesan>`, berarti
+     `MediaCodec` Opus tidak tersedia/ gagal di perangkat itu — catat persis
+     nama exception dan pesannya.
+   - Bila suara masih tidak terdengar padahal `Uji Speaker` berhasil, masalahnya
+     di codec/config Opus, bukan speaker.
+4. Ulangi uji PTT dua HP seperti biasa. Amati baris `Decoder Opus siap`,
+   `Dekode: masuk=..., PCM ditulis=..., decoder gagal=...`, dan `statistikJitter`.
+5. Kirim **screenshot log UI** yang berisi baris-baris di atas, terutama:
+   `Decoder Opus siap`, `Dekode: ...`, atau baris error apa pun. Sertakan model HP
+   dan versi Android. Jangan kirim hanya "tidak terdengar" tanpa baris ini.
+
+Catatan: uji lokal memakai mikrofon dan speaker HP yang sama, jadi jangan
+menekan PTT bersamaan (uji lokal dibatalkan bila PTT aktif).
+
 ---
 
 ## 6. Keterbatasan yang wajib diingat
 
-1. **Belum tervalidasi di perangkat.** Owner melaporkan force close saat aplikasi dibuka; penyebabnya masih belum diketahui sampai laporan `crash.txt`/logcat diterima. Tidak ada bukti discovery/koneksi/transfer antar HP. Kode POC-02/03/04 sudah ada, tetapi statusnya tetap *belum tervalidasi* sampai diukur di dua perangkat.
+1. **Status perangkat harus dibaca per POC.** POC-02/03/04 sudah terbukti di dua HP (termasuk Mode Pesawat). POC-05/06 pernah diuji sekali (`osda-lab-audio-1`) tetapi **suara tidak terdengar**; build diagnostik ini belum dicoba. Force close lama sudah teratasi lewat perbaikan package name dan izin (lihat bagian 4).
 2. **Belum enkripsi.** Sesuai ADR-0010, kriptografi tidak dibuat sendiri; POC ini tidak menyediakan kerahasiaan/autentikasi. Jangan dipakai untuk data sensitif.
 3. **Bukan protobuf final.** Format OSP v1 di sini adalah kodek biner sementara; ADR-0009 masih *proposed*.
 4. **Cluster bukan mesh.** `Strategy.P2P_CLUSTER` membantu discovery banyak-ke-banyak, **bukan** routing otomatis, bukan relay multi-hop, dan bukan jaminan jangkauan. POC hanya 1:1.
 5. **Foreground only.** Tidak ada foreground service; perilaku saat aplikasi di-background tidak diuji dan tidak diklaim.
 6. **Play Services dependency.** Nearby Connections bergantung pada Google Play Services.
 7. **Izin INTERNET di manifest.** Diperlukan oleh Google Play Services, **bukan** untuk komunikasi OSDA. Ini **bukan klaim** bahwa aplikasi sudah bebas internet; klaim tersebut harus menunggu pengukuran nyata dengan internet dimatikan.
-8. **Audio/PTT memakai jalur reliable yang sama.** Kode POC-05/06 sudah ada, tetapi adapter tidak diubah dan tetap memakai `Payload.fromBytes`; jalur real-time belum ada dan latency belum diukur. Audio/PTT juga **belum diuji di perangkat**.
+8. **Audio/PTT memakai jalur reliable yang sama.** Adapter tidak diubah dan tetap memakai `Payload.fromBytes`; jalur real-time belum ada dan latency belum diukur. Audio sudah pernah diuji sekali di HP tetapi suara tidak terdengar; build diagnostik ini belum dicoba.
 9. Tidak ada dependency di luar daftar yang disetujui: `play-services-nearby:19.5.1` dan `junit:junit:4.13.2` saja. `org.json`, `ByteBuffer`, dan Android framework sudah menjadi bagian platform.
 
 ---
