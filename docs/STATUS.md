@@ -26,7 +26,7 @@
 | POC plan | **Defined** | [POC_PLAN.md](POC_PLAN.md), [POC-01-REPORT.md](POC-01-REPORT.md) | POC-01..10; POC-01 **sebagian** — build APK lulus, perangkat belum |
 | Source strategy | **Implemented (partial)** | [ADR-0013](adr/0013-source-strategy.md), `README.md` | `IbraDecode/osda` publik (open core) dan `IbraDecode/osda-app` privat sudah dibuat |
 | Actual implementation | **POC code ready** | [OSDA LAB](../apps/osda_lab/README.md) | Kode discovery/koneksi/transfer (POC-02/03/04) ada; 7 unit test JVM lulus; APK lab 2,8 MB |
-| Hardware validation | **POC-02/03/04 BERHASIL, termasuk TANPA INTERNET** | [OSDA LAB](../apps/osda_lab/README.md) | Uji pertama dengan internet menyala: peer ditemukan, connected, pesan diterima lewat Wi-Fi. **Uji ulang Mode Pesawat (Wi-Fi + Bluetooth aktif, data mati, Wi-Fi tidak ke router): peer ketemu, connected, pesan `halo offline` diterima.** Ini bukti nyata pertama klaim "Stay Connected. Without Internet." |
+| Hardware validation | **Pesan offline + PTT BERHASIL di 2 perangkat** | [OSDA LAB](../apps/osda_lab/README.md) | Mode Pesawat: peer ketemu, connected, pesan `halo offline` diterima. PTT lewat jalur PCM: **suara terdengar di HP lain** (owner melaporkan delay & volume kecil). Opus via MediaCodec gagal di OPPO A60 (`csd0=0 byte`) — dicatat sebagai riset, bukan klaim |
 | iPhone | **Belum tersedia** | — | Validasi lintas platform masih tertunda |
 
 Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada. **Komunikasi pesan dua perangkat tanpa internet sudah terbukti di perangkat nyata.** Belum ada bukti untuk audio/PTT, grup, relay mesh, background operation, atau angka performa terukur.
@@ -54,7 +54,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada. **Komunika
 | GitHub Actions | `docs-check.yml` **berhasil**; `android-lab.yml` **berhasil** pada commit `0526fe1` (unit test 7/7, build APK, artefak). Kegagalan awal di commit `27764cc` akibat `MaxMetaspaceSize=256m` yang ikut ke CI sudah diperbaiki. |
 | POC-01 | **Sebagian** — toolchain & build APK lulus; `adb devices` masih kosong |
 | POC-02/03/04 | **BERHASIL di perangkat, termasuk offline** — peer ditemukan, koneksi terbentuk, pesan diterima lewat Wi-Fi dalam Mode Pesawat; laporan owner 2026-11-28 |
-| POC-05/06 | **Kode siap, belum diuji audio** — pipeline Opus + jitter buffer + PTT; 14 unit test JVM lulus, APK `osda-lab-audio-1` dibangun |
+| POC-05/06 | **BERHASIL terdengar di 2 perangkat** — jalur PCM 16-bit; owner melaporkan suara terdengar tetapi delay terasa dan volume kecil. Tuning gain/_buffer sedang dikerjakan. Opus gagal di OPPO A60 dan belum diklaim bekerja |
 | QA independen | Lokal: `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` → `BUILD SUCCESSFUL`, 7/7 test. CI: `android-lab.yml` sukses di commit `0526fe1`. |
 | Memori mesin | 2,0 GB RAM, swap tidak diizinkan; build memakai heap Gradle 512 MB |
 | Prosedur instalasi | [`setup-env-almalinux.sh`](../tools/scripts/setup-env-almalinux.sh) |
@@ -63,7 +63,7 @@ Ringkasan: dokumentasi, keputusan, toolchain, dan kode POC sudah ada. **Komunika
 
 ## 3. Prioritas dan risiko terbuka
 
-**Prioritas saat ini:** menguji APK `osda-lab-audio-1` di dua HP — apakah tombol **TEKAN UNTUK BICARA** menghasilkan suara yang terdengar di perangkat lain, termasuk dalam Mode Pesawat. Setelah itu lanjut ke POC-07 keamanan. Klaim offline baru berlaku untuk pesan teks; belum untuk audio, grup, relay, atau background. Angka latency/throughput/baterai belum diukur.
+**Prioritas saat ini:** tuning kualitas PTT (gain volume dan buffer delay), lalu menguji PTT dalam Mode Pesawat, kemudian lanjut ke POC-07 keamanan. Suara PTT sudah terbukti terdengar di dua perangkat dengan internet menyala; klaim offline untuk audio **belum** diverifikasi. Angka latency/throughput/baterai belum diukur.
 
 | Risiko belum selesai | Dampak | Pemilik |
 | --- | --- | --- |

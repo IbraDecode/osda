@@ -180,6 +180,15 @@ class OsdaAudioEngine(
          */
         private const val KIRIM_OPUS_JUGA = false
 
+        /** Jalur PCM sengaja lebih dangkal dari jalur Opus (riset) untuk delay lebih kecil. */
+        private const val PCM_JITTER_KAPASITAS = 20
+        private const val PCM_JITTER_USIA_MS = 60L
+
+        /** Gain perangkat lunak untuk PCM yang diterima; bisa diubah dari UI. */
+        private const val GAIN_PCM_AWAL = 2.5f
+        private const val GAIN_PCM_MIN = 1.0f
+        private const val GAIN_PCM_MAX = 6.0f
+
         /**
          * PLC SEDERHANA: bila frame belum tersedia, pemutar menyisipkan diam
          * maksimal 10 frame (200 ms). Setelah itu berhenti menyisipkan diam agar
@@ -192,7 +201,10 @@ class OsdaAudioEngine(
     private val jitter = OsdaJitterBuffer()
 
     /** Buffer terpisah untuk frame PCM 16-bit — jalur utama POC-05/06. */
-    private val jitterPcm = OsdaJitterBuffer()
+    private val jitterPcm = OsdaJitterBuffer(
+        kapasitas = PCM_JITTER_KAPASITAS,
+        usiaMaksimalMs = PCM_JITTER_USIA_MS
+    )
 
     private val urutan = AtomicLong(1L)
 
@@ -226,6 +238,10 @@ class OsdaAudioEngine(
 
     @Volatile
     private var framePcmDitulis = 0L
+
+    /** Gain PCM yang dipakai thread playback; ditulis dari UI lewat [aturGainPCM]. */
+    @Volatile
+    private var gainPcm: Float = GAIN_PCM_AWAL
 
     /** Supaya log "Mode PCM aktif" tidak diulang tiap frame. */
     @Volatile
@@ -287,6 +303,22 @@ class OsdaAudioEngine(
     }
 
     fun sedangMerekam(): Boolean = merekam
+
+    /**
+     * Ubah gain perangkat lunak untuk PCM yang diterima. Nilai di-clamp ke
+     * 1,0f..6,0f. Aman dipanggil dari UI; pembacaan oleh thread playback volatile.
+     */
+    @Synchronized
+    fun aturGainPCM(nilai: Float) {
+        if (nilai.isNaN()) {
+            onLog("Gain PCM diabaikan (nilai NaN)")
+            return
+        }
+        gainPcm = nilai.coerceIn(GAIN_PCM_MIN, GAIN_PCM_MAX)
+        onLog("Gain PCM diubah menjadi ${gainPcm}x")
+    }
+
+    fun gainPCM(): Float = gainPcm
 
     /**
      * Terima csd0/csd1 dari peer. TIDAK lagi menyuntik buffer ke decoder yang
@@ -750,8 +782,11 @@ class OsdaAudioEngine(
 
     /** Tulis frame PCM 16-bit langsung ke AudioTrack — tanpa MediaCodec. */
     private fun tulisFramePcm(track: AudioTrack, data: ByteArray) {
+        // Gain diterapkan sebelum write. Gain = 1x memakai data apa adanya.
+        val gain = gainPcm
+        val siapDitulis = if (gain == 1.0f) data else terapkanGain(data, gain)
         val ditulis = try {
-            track.write(data, 0, data.size)
+            track.write(siapDitulis, 0, siapDitulis.size)
         } catch (e: Exception) {
             onLog(
                 "AudioTrack.write (PCM fallback) gagal: " +
@@ -765,7 +800,33 @@ class OsdaAudioEngine(
         }
         pcmFallbackDitulis += ditulis.toLong()
         framePcmDitulis++
-        if (framePcmDitulis % 50L == 0L) onLog(statistikPcm())
+        if (framePcmDitulis % 100L == 0L) {
+            onLog(
+                "PCM: ditulis=$pcmFallbackDitulis byte, gain=${gainPcm}x, " +
+                    "antrean=${jitterPcm.size()}"
+            )
+        }
+    }
+
+    /**
+     * Perbesar setiap sampel 16-bit little-endian dengan [gain], lalu clamp ke
+     * Short.MIN_VALUE..Short.MAX_VALUE untuk menghindari overflow (distorsi).
+     */
+    private fun terapkanGain(data: ByteArray, gain: Float): ByteArray {
+        val hasil = data.copyOf()
+        var indeks = 0
+        while (indeks + 1 < hasil.size) {
+            val mentah = (hasil[indeks].toInt() and 0xFF) or
+                ((hasil[indeks + 1].toInt() and 0xFF) shl 8)
+            val sampel = mentah.toShort().toInt() // sign-extend 16-bit
+            val diperkuat = (sampel * gain).toInt().coerceIn(
+                Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()
+            )
+            hasil[indeks] = (diperkuat and 0xFF).toByte()
+            hasil[indeks + 1] = ((diperkuat shr 8) and 0xFF).toByte()
+            indeks += 2
+        }
+        return hasil
     }
 
     private fun tulisDiam(track: AudioTrack) {

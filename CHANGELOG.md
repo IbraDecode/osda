@@ -64,6 +64,12 @@ Semua perubahan signifikan dicatat di sini. Format mengikuti prinsip *Keep a Cha
 - Tombol PTT "TEKAN UNTUK BICARA" dengan floor control lokal dan izin `RECORD_AUDIO`.
 - 7 unit test jitter buffer; total 14 unit test JVM lulus. APK `osda-lab-audio-1` berhasil dibangun.
 
+### Divalidasi di perangkat — audio/PTT
+
+- Jalur fallback PCM 16-bit 16 kHz mono (640 byte/frame) berhasil mengirim suara PTT dari satu HP ke HP lain; owner mengonfirmasi suara terdengar.
+- MediaCodec Opus di OPPO A60 gagal (`csd0=0 byte`, `Pending dequeue output buffer request cancelled`) — tetap sebagai riset, tidak diklaim bekerja.
+- Catatan kualitas dari owner: delay terasa dan volume kecil; tuning gain/buffer sedang dikerjakan.
+
 ### Belum dilakukan
 
 - Implementasi kode aplikasi OSDA.

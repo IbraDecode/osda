@@ -109,7 +109,9 @@ Lihat [docs/POC_PLAN.md](docs/POC_PLAN.md) untuk kriteria lulus setiap POC, [doc
 
 **Kode POC-02/03/04 sudah tersedia** di [`apps/osda_lab`](apps/osda_lab/README.md): adapter Nearby Connections di balik antarmuka transport OSDA, kodek OSP v1 sementara, UI laboratorium, dan 7 unit test JVM yang lulus.
 
-**Bukti perangkat pertama (2026-11-28):** pada dua HP Android, peer ditemukan, koneksi terbentuk, dan pesan teks diterima lewat Wi-Fi. Uji ulang dalam **Mode Pesawat** (data mati, Wi-Fi tidak ke router, Bluetooth/Wi-Fi aktif) juga berhasil — pesan `halo offline` diterima. Ini membuktikan komunikasi offline **untuk pesan teks dasar**. Audio/PTT, grup, relay mesh, background operation, dan angka performa **belum** dibuktikan.
+**Bukti perangkat pertama (2026-11-28):** pada dua HP Android, peer ditemukan, koneksi terbentuk, dan pesan teks diterima lewat Wi-Fi. Uji ulang dalam **Mode Pesawat** (data mati, Wi-Fi tidak ke router, Bluetooth/Wi-Fi aktif) juga berhasil — pesan `halo offline` diterima.
+
+**PTT juga berhasil:** suara dari satu HP terdengar di HP lain lewat jalur fallback PCM 16-bit. Owner melaporkan delay dan volume kecil, jadi kualitas sedang dituning. Opus via `MediaCodec` belum bekerja di OPPO A60 dan tidak diklaim. Grup, relay mesh, background operation, dan angka performa **belum** dibuktikan.
 
 ---
 

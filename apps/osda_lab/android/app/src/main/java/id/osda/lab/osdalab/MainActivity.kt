@@ -547,6 +547,31 @@ class MainActivity : Activity() {
             parameterWrap()
         )
 
+        // Tuning volume tanpa rebuild: gain PCM 1,0x..6,0x, langkah 0,5x.
+        // Tidak menyentuh izin maupun alur Advertising/Discovery/Kirim/PTT.
+        val barisVolume = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun tombolVolume(teks: String, perubahan: Float) = Button(this).apply {
+            text = teks
+            isAllCaps = false
+            setOnClickListener {
+                val mesin = audio
+                if (mesin == null) {
+                    tambahLog("Engine audio belum siap; gain PCM tidak diubah.")
+                } else {
+                    mesin.aturGainPCM(mesin.gainPCM() + perubahan)
+                }
+            }
+        }
+        barisVolume.addView(
+            tombolVolume("Volume −", -0.5f),
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+        barisVolume.addView(
+            tombolVolume("Volume +", 0.5f),
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+        root.addView(barisVolume, parameterWrap())
+
         // Pengaman: bila tombol PTT dinonaktifkan saat transmit, ACTION_UP bisa
         // tidak sampai ke tombol itu. Root tetap melepaskan PTT bila perlu.
         root.setOnTouchListener { _: View, event: MotionEvent ->
