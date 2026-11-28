@@ -524,6 +524,28 @@ class MainActivity : Activity() {
         )
         root.addView(barisDiagnostik, parameterWrap())
 
+        // Jalur fallback PCM: tidak memakai MediaCodec, jadi bisa dibuktikan
+        // walau Opus gagal di perangkat. Izin mikrofon sama seperti Uji Opus.
+        root.addView(
+            Button(this).apply {
+                text = "Uji PCM Lokal"
+                isAllCaps = false
+                setOnClickListener {
+                    val mesin = audio
+                    if (mesin == null) {
+                        tambahLog("Engine audio belum siap; uji PCM lokal tidak dijalankan.")
+                    } else if (!izinAudioDiberikan()) {
+                        tambahLog("Izin mikrofon belum ada. Izinkan RECORD_AUDIO, lalu tekan lagi Uji PCM Lokal.")
+                        mintaIzinAudio()
+                    } else {
+                        tambahLog("Uji PCM lokal: rekam → putar langsung, tanpa MediaCodec.")
+                        mesin.ujiPcmLokal()
+                    }
+                }
+            },
+            parameterWrap()
+        )
+
         // Pengaman: bila tombol PTT dinonaktifkan saat transmit, ACTION_UP bisa
         // tidak sampai ke tombol itu. Root tetap melepaskan PTT bila perlu.
         root.setOnTouchListener { _: View, event: MotionEvent ->

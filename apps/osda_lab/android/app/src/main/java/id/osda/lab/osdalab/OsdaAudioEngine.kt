@@ -72,7 +72,8 @@ internal object OpusHeaderSintetis {
  *
  * Karena format final (protobuf, ADR-0009) belum diputuskan, POC ini memakai
  * 1 byte penanda di awal payload:
- *   1 = PTT ditekan, 2 = PTT dilepas, 3 = konfigurasi decoder, 16 = paket Opus.
+ *   1 = PTT ditekan, 2 = PTT dilepas, 3 = konfigurasi decoder, 16 = paket Opus,
+ *   17 = frame PCM 16-bit mono 16 kHz (jalur fallback, 640 byte/frame).
  * Ini BUKAN lapisan keamanan dan BUKAN format final.
  */
 object OsdaVoice {
@@ -81,6 +82,10 @@ object OsdaVoice {
     const val PTT_RELEASE: Byte = 2
     const val KONFIG: Byte = 3
     const val AUDIO: Byte = 16
+    const val PCM: Byte = 17
+
+    /** Satu frame PCM 20 ms: 320 sampel × 2 byte = 640 byte. */
+    const val PCM_FRAME_BYTES = 640
 
     /** Payload kontrol PTT: satu byte penanda, tanpa isi tambahan. */
     fun kontrol(jenis: Byte): ByteArray = byteArrayOf(jenis)
@@ -117,6 +122,16 @@ object OsdaVoice {
         if (payload.isEmpty() || payload[0] != AUDIO) return null
         return payload.copyOfRange(1, payload.size)
     }
+
+    /** `null` bila bukan frame PCM 640 byte yang sah. */
+    fun parsePcm(payload: ByteArray): ByteArray? {
+        if (payload.isEmpty() || payload[0] != PCM) return null
+        if (payload.size != PCM_FRAME_BYTES + 1) return null
+        return payload.copyOfRange(1, payload.size)
+    }
+
+    /** Frame PCM mentah → payload VOICE dengan penanda [PCM]. */
+    fun framePcm(pcm16bit: ByteArray): ByteArray = kontrol(PCM) + pcm16bit
 }
 
 /**
@@ -135,8 +150,12 @@ object OsdaVoice {
  * dengan `format.setByteBuffer("csd0", ...)`. Hanya thread playback yang memegang
  * referensi decoder; thread lain tidak pernah membaca decoder aktif.
  *
- * STATUS: suara belum terbukti terdengar di HP. Tombol uji lokal dipakai untuk
- * memisahkan masalah speaker, izin mic, dan ketersediaan MediaCodec Opus.
+ * JALUR FALLBACK PCM: karena MediaCodec Opus gagal di OPPO A60 (csd0 = 0 byte,
+ * `Pending dequeue output buffer request cancelled`), PTT mengirim PCM 16-bit
+ * mentah (640 byte/frame) dan menuliskannya langsung ke AudioTrack. Opus tetap
+ * ada sebagai kode riset, tetapi bukan satu-satunya jalur.
+ *
+ * STATUS: suara belum terbukti terdengar di HP sampai owner menguji build ini.
  */
 class OsdaAudioEngine(
     private val pengirimId: String,
@@ -155,6 +174,13 @@ class OsdaAudioEngine(
         private const val JUMLAH_FRAME_UJI = 50 // ~1 detik pada 20 ms/frame
 
         /**
+         * Riset Opus tidak dipakai pada jalur PTT: OPPO A60 tidak menghasilkan
+         * csd0 dan decoder gagal. PCM diprioritaskan agar POC bisa dibuktikan.
+         * Ubah ke `true` hanya untuk eksperimen Opus dua arah.
+         */
+        private const val KIRIM_OPUS_JUGA = false
+
+        /**
          * PLC SEDERHANA: bila frame belum tersedia, pemutar menyisipkan diam
          * maksimal 10 frame (200 ms). Setelah itu berhenti menyisipkan diam agar
          * tidak memutar audio lama/hepeng terus-menerus. Bukan PLC Opus asli.
@@ -162,7 +188,12 @@ class OsdaAudioEngine(
         private const val PLC_MAKSIMAL_FRAME = 10
     }
 
+    /** Buffer untuk paket Opus (riset). */
     private val jitter = OsdaJitterBuffer()
+
+    /** Buffer terpisah untuk frame PCM 16-bit — jalur utama POC-05/06. */
+    private val jitterPcm = OsdaJitterBuffer()
+
     private val urutan = AtomicLong(1L)
 
     /** Melindungi csd0/csd1 dan flag konfigurasi yang ditulis dari thread UI. */
@@ -188,6 +219,17 @@ class OsdaAudioEngine(
 
     @Volatile
     private var dekodeGagal = 0L
+
+    /** Jumlah byte PCM jalur fallback yang ditulis ke AudioTrack. */
+    @Volatile
+    private var pcmFallbackDitulis = 0L
+
+    @Volatile
+    private var framePcmDitulis = 0L
+
+    /** Supaya log "Mode PCM aktif" tidak diulang tiap frame. */
+    @Volatile
+    private var modePcmDicatat = false
 
     /** Supaya error decoder (misalnya released state) hanya dicatat sekali. */
     private var decoderRusakDicatat = false
@@ -232,7 +274,11 @@ class OsdaAudioEngine(
         utasPutar?.join(300)
         utasPutar = null
         jitter.clear()
+        jitterPcm.clear()
+        pcmFallbackDitulis = 0L
+        framePcmDitulis = 0L
         decoderRusakDicatat = false
+        modePcmDicatat = false
         synchronized(kunciCsd) {
             csd0 = null
             csd1 = null
@@ -262,17 +308,34 @@ class OsdaAudioEngine(
     fun enqueueVoicePacket(envelope: OsdaEnvelope) =
         enqueueVoicePacket(envelope.sequenceNumber, envelope.payload)
 
-    /** Masukkan paket Opus mentah dengan nomor urut dari envelope. */
+    /**
+     * Masukkan payload VOICE ke buffer yang sesuai. PCM (penanda 17) dipisah
+     * dari Opus (penanda 16) supaya nomor urut dan PLC tidak saling mengganggu.
+     */
     fun enqueueVoicePacket(sequence: Long, packet: ByteArray) {
-        val opus = OsdaVoice.parseAudio(packet) ?: return
-        jitter.offer(sequence, opus)
+        when (packet.firstOrNull()) {
+            OsdaVoice.PCM -> {
+                val pcm = OsdaVoice.parsePcm(packet) ?: return
+                jitterPcm.offer(sequence, pcm)
+            }
+            OsdaVoice.AUDIO -> {
+                val opus = OsdaVoice.parseAudio(packet) ?: return
+                jitter.offer(sequence, opus)
+            }
+        }
     }
 
-    /** Ringkasan counter jitter untuk log UI; bukan metrik performa jaringan. */
+    /** Ringkasan counter jitter Opus untuk log UI; bukan metrik jaringan. */
     fun statistikJitter(): String =
         "jitter: antrean=${jitter.size()} late=${jitter.jumlahTerlambat()} " +
             "dup=${jitter.jumlahDuplikat()} gap=${jitter.jumlahGap()} " +
             "buang=${jitter.jumlahDibuang()}"
+
+    /** Ringkasan counter jalur PCM fallback. */
+    fun statistikPcm(): String =
+        "PCM: antrean=${jitterPcm.size()} ditulis=$pcmFallbackDitulis byte " +
+            "late=${jitterPcm.jumlahTerlambat()} dup=${jitterPcm.jumlahDuplikat()} " +
+            "gap=${jitterPcm.jumlahGap()} buang=${jitterPcm.jumlahDibuang()}"
 
     /** Ringkasan counter decoder; dipakai log berkala "Dekode: ...". */
     fun statistikDekode(): String =
@@ -305,35 +368,77 @@ class OsdaAudioEngine(
                 )
             }
 
-            val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
-            encoder = codec
-            val format = MediaFormat().apply {
-                setString(MediaFormat.KEY_MIME, MediaFormat.MIMETYPE_AUDIO_OPUS)
-                setInteger(MediaFormat.KEY_SAMPLE_RATE, SAMPLE_RATE)
-                setInteger(MediaFormat.KEY_CHANNEL_COUNT, CHANNEL_COUNT)
-                setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
-            }
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            codec.start()
-            onLog("Encoder Opus siap, csd0=0 byte (menunggu INFO_OUTPUT_FORMAT_CHANGED)")
+            // JALUR UTAMA: PCM mentah 640 byte/frame. Tidak memakai MediaCodec,
+            // jadi tidak terpengaruh kegagalan Opus di OPPO A60.
             record.startRecording()
+            if (!modePcmDicatat) {
+                modePcmDicatat = true
+                onLog("Mode PCM aktif (640 byte/frame, 32 kB/s)")
+            }
+
+            // Opus tetap ada sebagai riset. Default MATI untuk PTT; nyalakan
+            // KIRIM_OPUS_JUGA hanya bila ingin bereksperimen dua jalur sekaligus.
+            if (KIRIM_OPUS_JUGA) {
+                try {
+                    val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
+                    encoder = codec
+                    val format = MediaFormat().apply {
+                        setString(MediaFormat.KEY_MIME, MediaFormat.MIMETYPE_AUDIO_OPUS)
+                        setInteger(MediaFormat.KEY_SAMPLE_RATE, SAMPLE_RATE)
+                        setInteger(MediaFormat.KEY_CHANNEL_COUNT, CHANNEL_COUNT)
+                        setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
+                    }
+                    codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                    codec.start()
+                    onLog("Encoder Opus siap (riset), csd0 menunggu INFO_OUTPUT_FORMAT_CHANGED")
+                } catch (e: Throwable) {
+                    onLog(
+                        "Encoder Opus tidak tersedia; tetap kirim PCM: " +
+                            "${e.javaClass.simpleName}: ${e.message}"
+                    )
+                }
+            }
 
             val pcm = ByteArray(PCM_BYTES_PER_FRAME)
             val info = MediaCodec.BufferInfo()
             var waktu = 0L
+            var opusGagalDicatat = false
             while (merekam) {
                 if (!bacaPenuh(record, pcm)) break
-                val indeks = codec.dequeueInputBuffer(50_000L)
-                if (indeks < 0) continue
-                val buffer = codec.getInputBuffer(indeks) ?: break
-                buffer.clear()
-                buffer.put(pcm)
-                buffer.flip()
-                codec.queueInputBuffer(indeks, 0, pcm.size, waktu, 0)
-                waktu += FRAME_US
-                drainEncoder(codec, info)
+
+                // Utamakan PCM: nomor urut envelope dipakai bersama jalur Opus.
+                kirimPcm(pcm.copyOf())
+
+                val codec = encoder
+                if (codec != null) {
+                    try {
+                        val indeks = codec.dequeueInputBuffer(50_000L)
+                        if (indeks >= 0) {
+                            val buffer = codec.getInputBuffer(indeks)
+                            if (buffer != null) {
+                                buffer.clear()
+                                buffer.put(pcm)
+                                buffer.flip()
+                                codec.queueInputBuffer(indeks, 0, pcm.size, waktu, 0)
+                                waktu += FRAME_US
+                            }
+                        }
+                        drainEncoder(codec, info)
+                    } catch (e: Throwable) {
+                        if (!opusGagalDicatat) {
+                            opusGagalDicatat = true
+                            onLog(
+                                "Encoder Opus gagal; PCM tetap dikirim: " +
+                                    "${e.javaClass.simpleName}: ${e.message}"
+                            )
+                        }
+                        diamkan { codec.stop() }
+                        diamkan { codec.release() }
+                        encoder = null
+                    }
+                }
             }
-            onLog("Tangkap audio dihentikan.")
+            onLog("Tangkap audio dihentikan (jalur PCM).")
         } catch (e: Throwable) {
             onLog("Audio tangkap gagal: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
@@ -409,6 +514,10 @@ class OsdaAudioEngine(
     private fun kirimAudio(paketOpus: ByteArray) =
         kirimEnvelope(OsdaVoice.kontrol(OsdaVoice.AUDIO) + paketOpus)
 
+    /** Kirim satu frame PCM 16-bit 640 byte tanpa MediaCodec (jalur utama POC). */
+    private fun kirimPcm(framePcm: ByteArray) =
+        kirimEnvelope(OsdaVoice.framePcm(framePcm))
+
     private fun kirimKonfigurasi(csd0: ByteArray, csd1: ByteArray?) =
         kirimEnvelope(OsdaVoice.konfigurasi(csd0, csd1))
 
@@ -442,8 +551,32 @@ class OsdaAudioEngine(
             val info = MediaCodec.BufferInfo()
             var waktu = 0L
             var plcBerturut = 0
+            var decoderRusak = false
 
             while (berjalan) {
+                // PRIORITAS: frame PCM 16-bit ditulis langsung ke AudioTrack,
+                // tanpa MediaCodec. Ini jalur yang dipakai POC-05/06.
+                val pcmFrame = jitterPcm.nextFrame()
+                if (pcmFrame != null) {
+                    plcBerturut = 0
+                    tulisFramePcm(audioTrack, pcmFrame.data)
+                    continue
+                }
+
+                // Sisa loop di bawah hanya untuk paket Opus (kode riset).
+                val opusFrame = jitter.nextFrame()
+                if (opusFrame == null) {
+                    if (plcBerturut < PLC_MAKSIMAL_FRAME) {
+                        plcBerturut++
+                        tulisDiam(audioTrack)
+                    } else {
+                        Thread.sleep(FRAME_MS.toLong())
+                    }
+                    continue
+                }
+
+                if (decoderRusak) continue // jangan menyentuh codec yang bermasalah
+
                 val (c0, c1) = synchronized(kunciCsd) { csd0 to csd1 }
 
                 // PENTING (perbaikan released state): decoder dibuat TEPAT SEKALI.
@@ -460,7 +593,7 @@ class OsdaAudioEngine(
                         val sudahLama = System.currentTimeMillis() - mulaiMs > 2_000L
                         if (!(adaAudio && sudahLama)) {
                             if (++tungguDicatat % 50 == 0) {
-                                onLog("Menunggu csd0 dari peer... antrean=${jitter.size()}")
+                                onLog("Menunggu csd0 (jalur Opus riset); PCM tetap diputar. antrean=${jitter.size()}")
                             }
                             Thread.sleep(20)
                             continue
@@ -476,7 +609,7 @@ class OsdaAudioEngine(
                         csdDigunakan = c0Aman.copyOf()
                         onLog("Decoder Opus siap, csd0=${c0Aman.size} byte" +
                             if (c0 == null) " (sintetis)" else "")
-                        onLog("csd saat configure: ${csdDigunakan?.size ?: 0} byte (decoder tidak dibuat ulang)")
+                        onLog("csd saat configure: ${csdDigunakan.size} byte (decoder tidak dibuat ulang)")
                     } catch (e: Throwable) {
                         dekodeGagal++
                         if (++gagalBuatDecoder % 5 == 1) {
@@ -487,58 +620,51 @@ class OsdaAudioEngine(
                     }
                 }
 
-                if (codec == null) continue
                 val aktif = codec
-                val frame = jitter.nextFrame()
-                if (frame != null) {
-                    plcBerturut = 0
-                    val indeks = try {
-                        aktif.dequeueInputBuffer(20_000L)
+                val frame = opusFrame // sudah dipastikan tidak null di atas
+                plcBerturut = 0
+                val indeks = try {
+                    aktif.dequeueInputBuffer(20_000L)
+                } catch (e: Exception) {
+                    catatKesalahanDecoder("dequeueInputBuffer", e)
+                    -1
+                }
+                val buffer = if (indeks >= 0) {
+                    try {
+                        aktif.getInputBuffer(indeks)
                     } catch (e: Exception) {
-                        catatKesalahanDecoder("dequeueInputBuffer", e)
-                        -1
-                    }
-                    val buffer = if (indeks >= 0) {
-                        try {
-                            aktif.getInputBuffer(indeks)
-                        } catch (e: Exception) {
-                            dekodeGagal++
-                            null
-                        }
-                    } else {
+                        dekodeGagal++
                         null
                     }
-                    if (buffer == null) {
-                        if (indeks >= 0) dekodeGagal++
-                    } else {
-                        buffer.clear()
-                        buffer.put(frame.data)
-                        buffer.flip()
-                        try {
-                            aktif.queueInputBuffer(indeks, 0, frame.data.size, waktu, 0)
-                            waktu += FRAME_US
-                            frameMasukDecoder++
-                            if (frameMasukDecoder % 50L == 0L) onLog(statistikDekode())
-                        } catch (e: Exception) {
-                            catatKesalahanDecoder("queueInputBuffer", e)
-                        }
-                    }
-                } else if (plcBerturut < PLC_MAKSIMAL_FRAME) {
-                    // PLC sederhana: diam 20 ms, bukan mengulang audio lama.
-                    plcBerturut++
-                    tulisDiam(audioTrack)
                 } else {
-                    // Batas PLC tercapai: jangan menulis apa pun sampai audio kembali.
-                    Thread.sleep(FRAME_MS.toLong())
+                    null
+                }
+                if (buffer == null) {
+                    if (indeks >= 0) dekodeGagal++
+                } else {
+                    buffer.clear()
+                    buffer.put(frame.data)
+                    buffer.flip()
+                    try {
+                        aktif.queueInputBuffer(indeks, 0, frame.data.size, waktu, 0)
+                        waktu += FRAME_US
+                        frameMasukDecoder++
+                        if (frameMasukDecoder % 50L == 0L) onLog(statistikDekode())
+                    } catch (e: Exception) {
+                        catatKesalahanDecoder("queueInputBuffer", e)
+                    }
                 }
                 // drainDecoder mengembalikan false bila decoder tidak sehat.
-                // Hentikan loop dengan aman; finally melepas decoder tepat sekali.
+                // Jalur Opus dimatikan, tetapi PCM tetap diputar (utamakan POC).
                 if (!drainDecoder(aktif, info, audioTrack)) {
-                    onLog("Loop playback dihentikan: decoder tidak sehat. ${statistikDekode()}")
-                    break
+                    decoderRusak = true
+                    onLog(
+                        "Jalur Opus dihentikan: decoder tidak sehat; PCM tetap diputar. " +
+                            statistikDekode()
+                    )
                 }
             }
-            onLog("Putar audio dihentikan. ${statistikDekode()}")
+            onLog("Putar audio dihentikan. ${statistikDekode()} ${statistikPcm()}")
         } catch (e: Throwable) {
             onLog("Audio putar gagal: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
@@ -620,6 +746,26 @@ class OsdaAudioEngine(
             }
             throw e
         }
+    }
+
+    /** Tulis frame PCM 16-bit langsung ke AudioTrack — tanpa MediaCodec. */
+    private fun tulisFramePcm(track: AudioTrack, data: ByteArray) {
+        val ditulis = try {
+            track.write(data, 0, data.size)
+        } catch (e: Exception) {
+            onLog(
+                "AudioTrack.write (PCM fallback) gagal: " +
+                    "${e.javaClass.simpleName}: ${e.message}"
+            )
+            return
+        }
+        if (ditulis < 0) {
+            onLog("AudioTrack.write (PCM fallback) gagal: $ditulis")
+            return
+        }
+        pcmFallbackDitulis += ditulis.toLong()
+        framePcmDitulis++
+        if (framePcmDitulis % 50L == 0L) onLog(statistikPcm())
     }
 
     private fun tulisDiam(track: AudioTrack) {
@@ -743,6 +889,69 @@ class OsdaAudioEngine(
                 track?.release()
             }
         }, "OSDA-Uji-Speaker").apply { isDaemon = true; start() }
+    }
+
+    /**
+     * Rekam ~1 detik PCM 16-bit lalu putar langsung TANPA MediaCodec.
+     * Ini uji yang paling mungkin berhasil di perangkat tempat Opus gagal.
+     */
+    fun ujiPcmLokal() {
+        if (merekam) {
+            onLog("Uji PCM lokal dibatalkan: PTT sedang aktif.")
+            return
+        }
+        Thread({
+            var record: AudioRecord? = null
+            var track: AudioTrack? = null
+            try {
+                val minimum = AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+                )
+                if (minimum <= 0) throw IllegalStateException("AudioRecord.getMinBufferSize = $minimum")
+
+                val rec = AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minimum, PCM_BYTES_PER_FRAME * 4)
+                )
+                if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                    throw IllegalStateException(
+                        "AudioRecord gagal diinisialisasi (state=${rec.state}); " +
+                            "periksa izin RECORD_AUDIO dan mikrofon yang dipakai aplikasi lain"
+                    )
+                }
+                record = rec
+                rec.startRecording()
+
+                val frame = ByteArray(PCM_BYTES_PER_FRAME)
+                val frames = mutableListOf<ByteArray>()
+                for (i in 0 until JUMLAH_FRAME_UJI) {
+                    if (!bacaPenuhLokal(rec, frame)) break
+                    frames.add(frame.copyOf())
+                }
+                onLog("Uji PCM lokal: ${frames.size} frame direkam (tanpa MediaCodec).")
+                if (frames.isEmpty()) throw IllegalStateException("AudioRecord tidak menghasilkan frame PCM")
+
+                val audioTrack = buatAudioTrack(untukUji = true)
+                track = audioTrack
+                var ditulisSemua = 0
+                for (f in frames) {
+                    val ditulis = audioTrack.write(f, 0, f.size)
+                    if (ditulis < 0) throw IllegalStateException("AudioTrack.write (uji PCM) = $ditulis")
+                    ditulisSemua += ditulis
+                }
+                onLog("Uji PCM lokal SELESAI: ${frames.size} frame → $ditulisSemua byte ditulis.")
+            } catch (e: Throwable) {
+                onLog("Uji PCM lokal GAGAL: ${e.javaClass.simpleName}: ${e.message}")
+            } finally {
+                diamkan { record?.stop() }
+                record?.release()
+                diamkan { track?.stop() }
+                track?.release()
+            }
+        }, "OSDA-Uji-PCM-Lokal").apply { isDaemon = true; start() }
     }
 
     /** Rekam ~1 detik → encode Opus → decode Opus → putar di HP yang sama. */

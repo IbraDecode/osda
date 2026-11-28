@@ -12,7 +12,7 @@ Laboratorium ini memvalidasi teknologi **sebelum** diintegrasikan ke OSDA Radio.
 | 02 | Device discovery | Diimplementasikan (advertising + discovery Nearby) | **BERHASIL** — peer ditemukan di 2 Android (2026-11-28) |
 | 03 | Koneksi P2P | Diimplementasikan (request → accept → status) | **BERHASIL** — koneksi terbentuk lewat Wi-Fi |
 | 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **BERHASIL TANPA INTERNET** — pesan `halo offline` diterima dalam Mode Pesawat |
-| 05 | Pipeline audio Opus (capture → encode → jitter → decode → playback) | Diimplementasikan + build diagnostik (`osda-lab-audio-diag-2`) | **SUARA TIDAK TERDENGAR** pada `osda-lab-audio-1` (2026-11-28); `diag-1` memunculkan error `Released state` berulang; `diag-2` belum dikonfirmasi di HP |
+| 05 | Audio: fallback PCM 16-bit (jalur utama) + Opus riset | Diimplementasikan (PCM 640 byte/frame, ~32 kB/s, tanpa MediaCodec) | **SUARA BELUM TERDENGAR** pada build sebelumnya; Opus gagal di OPPO A60; build PCM belum diuji owner |
 | 06 | Push-to-talk (PTT) + floor control lokal | Diimplementasikan (tombol "TEKAN UNTUK BICARA") | PTT diuji owner: sinyal masuk, tetapi **suara tidak terdengar**; floor control lintas perangkat belum ada |
 | 07–10 | Keamanan, grup, relay, stabilitas | Belum ada di laboratorium ini | Belum dimulai |
 
@@ -123,7 +123,7 @@ Perintah dijalankan dari `/root/osda/apps/osda_lab/android` dengan `JAVA_HOME`, 
 | 4 | `./gradlew :app:testDebugUnitTest --no-daemon` | `> Task :app:testDebugUnitTest` lalu `BUILD SUCCESSFUL in 15s`; XML: `tests="7" skipped="0" failures="0" errors="0"` | 0 |
 | 5 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug` lalu `BUILD SUCCESSFUL in 36s`; APK: `app/build/outputs/apk/debug/app-debug.apk` (2,8 MB) | 0 |
 
-### Verifikasi build diagnostik `osda-lab-audio-diag-2` (2026-11-28)
+### Verifikasi build fallback PCM (2026-11-28)
 
 Perintah dijalankan dari `/root/osda/apps/osda_lab/android` dengan
 `JAVA_HOME`, `ANDROID_HOME`, dan `ANDROID_SDK_ROOT` seperti di atas.
@@ -136,8 +136,8 @@ Perintah dijalankan dari `/root/osda/apps/osda_lab/android` dengan
 APK hasil verifikasi: `app/build/outputs/apk/debug/app-debug.apk`
 
 ```text
-Ukuran: 3002819 byte (~2,9 MB)
-SHA-256: 0260a7bf48ddcd4314e32b513c57fff580c006a98ea8a3686d0b2707a5ad4799
+Ukuran: 3006946 byte (~2,9 MB)
+SHA-256: 0cf8728ae3b5e7e6cb8feea81cd19b925c36e0e4ceedc752dd62300eed252735
 ```
 
 Satu error kompilasi terjadi selama iterasi (`Function invocation 'statistikDekode()'
@@ -145,9 +145,10 @@ expected` pada interpolation string) dan sudah diperbaiki menjadi
 `${statistikDekode()}`. Peringatan build yang tersisa hanya peringatan plugin Kotlin
 AGP 9; referensi `INFO_OUTPUT_BUFFERS_CHANGED` yang deprecated sudah dihapus.
 
-Ini **hanya** membuktikan kompilasi dan 14 unit test JVM. Perbaikan `released state`
-pada build ini **belum dikonfirmasi di HP**, jadi tidak ada klaim suara sudah
-terdengar maupun error berulang sudah hilang di perangkat.
+Ini **hanya** membuktikan kompilasi dan 14 unit test JVM. Jalur fallback PCM pada
+build ini **belum dikonfirmasi di HP**, jadi tidak ada klaim suara sudah terdengar.
+Opus juga belum diklaim bekerja — pengujian di OPPO A60 justru menunjukkan
+kegagalan (lihat 5.6).
 
 **Verifikasi independen (QA):** perintah `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` dijalankan ulang oleh QA Agent menghasilkan `BUILD SUCCESSFUL in 9s`, `7 tests / 0 failures / 0 errors`, dan APK 2,8 MB. GitHub Actions `OSDA LAB — Unit Test & Build APK` juga **sukses** pada commit `0526fe1` (run `46078697054`). Ini hanya membuktikan kompilasi dan unit test JVM, **bukan** pengujian perangkat.
 
@@ -281,7 +282,8 @@ suara terdengar. Konfirmasi akhir harus datang dari dua perangkat nyata.
 | Capture | `AudioRecord` dari MIC → PCM 16-bit → encoder Opus |
 | Playback | decoder Opus → `AudioTrack` `MODE_STREAM`, `USAGE_VOICE_COMMUNICATION`, low-latency pada API 26+ |
 | Envelope | `OsdaMessageType.VOICE = 4`, `hop_limit = 0`, memakai `sequence_number` dan `timestamp` OSP v1 |
-| Jitter buffer | maksimal 40 frame, usia maksimal 120 ms (6 frame), dedup dan urutan menurut `sequence_number` |
+| Jalur audio utama | **PCM 16-bit mentah**, 640 byte/frame, ~32 kB/s (16 kHz × 2 byte) — tanpa MediaCodec |
+| Jitter buffer | dua buffer terpisah (PCM dan Opus), masing-masing maksimal 40 frame, usia 120 ms, dedup/urutan menurut `sequence_number` |
 | PLC | PLC sederhana: diam maksimal 10 frame (200 ms), lalu berhenti menyisipkan diam; bukan PLC Opus asli |
 | Enkripsi | **Tidak ada** (ADR-0010: jangan membuat kriptografi sendiri) |
 
@@ -298,11 +300,12 @@ mempakai satu byte penanda di awal:
 | `1` | `PTT_REQUEST` (PTT ditekan) |
 | `2` | `PTT_RELEASE` (PTT dilepas) |
 | `3` | konfigurasi decoder: `[3][2 byte panjang csd0][csd0][csd1 opsional]` |
-| `16` | paket Opus mentah; sisanya adalah byte packet |
+| `16` | paket Opus mentah; sisanya adalah byte packet (kode riset) |
+| `17` | frame PCM 16-bit mono 16 kHz, tepat 640 byte (jalur fallback utama) |
 
-`csd0`/`csd1` diambil dari `INFO_OUTPUT_FORMAT_CHANGED` encoder dan dikirim ke
-peer sebelum/bersamaan dengan audio. Bila konfigurasi datang setelah decoder
-berjalan, engine menyuntiknya sebagai buffer `BUFFER_FLAG_CODEC_CONFIG`.
+`csd0`/`csd1` pada jalur Opus diambil dari `INFO_OUTPUT_FORMAT_CHANGED` encoder.
+Pada OPPO A60 nilainya 0 byte, sehingga jalur Opus tidak bisa diandalkan — lihat
+5.6. Jalur PCM tidak memakai `csd` sama sekali.
 
 Enkripsi **belum** ada: ini bukan format final dan jangan dipakai untuk data sensitif.
 
@@ -313,15 +316,18 @@ Enkripsi **belum** ada: ini bukan format final dan jangan dipakai untuk data sen
    **Mulai Discovery** di HP B, lalu **Hubungkan ke ...** di salah satu HP.
 3. Pastikan pesan teks uji masih bisa dikirim diterima — ini mengonfirmasi
    transport lama tidak rusak.
-4. Di HP A, tekan dan tahan **TEKAN UNTUK BICARA**. Izin `RECORD_AUDIO` akan
-   diminta pada pemakaian pertama. HP B seharusnya mencatat `PTT_REQUEST`.
-5. Lepaskan tombol → HP B mencatat `PTT_RELEASE`. Selama tombol ditekan, tombol
+4. Di **kedua HP**, tekan **Uji PCM Lokal** (izin `RECORD_AUDIO` diminta bila
+   belum ada). Ini merekam 1 detik dan memutarnya kembali tanpa MediaCodec.
+   Baris sukses: `Uji PCM lokal SELESAI: 50 frame → 32000 byte ditulis`.
+5. Di HP A, tekan dan tahan **TEKAN UNTUK BICARA**. HP B seharusnya mencatat
+   `PTT_REQUEST` dan baris `Mode PCM aktif (640 byte/frame, 32 kB/s)`.
+6. Lepaskan tombol → HP B mencatat `PTT_RELEASE`. Selama tombol ditekan, tombol
    dikunci secara lokal (hanya satu pengirim aktif di aplikasi itu).
-6. Perhatikan log ringkas penerimaan audio (nomor urut dan ukuran saja; isi audio
-   tidak pernah dicetak) dan statistik jitter lokal.
-7. Uji ulang dalam Mode Pesawat (Wi-Fi + Bluetooth aktif, data seluler mati)
+7. Perhatikan log ringkas penerimaan audio (nomor urut dan ukuran saja; isi audio
+   tidak pernah dicetak), `statistikPcm`, dan statistik jitter lokal.
+8. Uji ulang dalam Mode Pesawat (Wi-Fi + Bluetooth aktif, data seluler mati)
    hanya **setelah** suara benar-benar terdengar di uji pertama.
-8. Catat hasil apa adanya. Jangan menulis "berhasil" bila suara tidak terdengar.
+9. Catat hasil apa adanya. Jangan menulis "berhasil" bila suara tidak terdengar.
 
 ### 5.4 Keterbatasan POC-05/06
 
@@ -333,10 +339,10 @@ Enkripsi **belum** ada: ini bukan format final dan jangan dipakai untuk data sen
 - **Jalur masih reliable.** `NearbyTransport` sengaja tidak diubah dan memakai
   `Payload.fromBytes`; ini bisa menambah latency. Jalur real-time belum dibuat.
 - **Belum ada angka** latency, jitter nyata, MOS, throughput, atau baterai.
-- Build `osda-lab-audio-1` membuat decoder Opus saat aplikasi mulai, sebelum
-  `csd0/csd1` tiba; itu dicurigai sebagai penyebab frame dibuang. Build diagnostik
-  ini menunda pembuatan decoder sampai konfigurasi diterima (lihat 5.5). Perbaikan
-  ini **belum dicoba di HP**.
+- **Opus gagal di OPPO A60**: `csd0/csd1` = 0 byte dan decoder melempar
+  `IllegalStateException: Pending dequeue output buffer request cancelled`
+  (lihat 5.6). Jalur utama sekarang PCM mentah; Opus hanya riset dan **tidak
+  diklaim bekerja**.
 - Kapabilitas `audio` pada HELLO sengaja tetap `false` sampai ada bukti di HP.
 - Penanda satu byte adalah format sementara, bukan protobuf final.
 - Tombol Advertising/Discovery/Kirim tidak diubah: mereka tetap meminta hanya
@@ -403,6 +409,49 @@ Build ini **hanya diagnostik**. Perubahan utama:
 
 Catatan: uji lokal memakai mikrofon dan speaker HP yang sama, jadi jangan
 menekan PTT bersamaan (uji lokal dibatalkan bila PTT aktif).
+
+### 5.6 Fallback PCM 16-bit — jalur utama POC-05/06
+
+Debug Opus **dihentikan**. Hasil uji `osda-lab-audio-diag-1` di OPPO A60
+CPH2631:
+
+```text
+Uji Opus lokal: 49 packet, csd0=0 byte, csd1=0 byte.
+Uji Opus lokal: perangkat tidak memberi csd0; memakai OpusHead sintetis.
+Uji Opus lokal GAGAL: IllegalStateException: Pending dequeue output buffer request cancelled
+```
+
+Artinya `MediaCodec` Opus tidak bisa diandalkan di perangkat ini, walaupun
+header OpusHead/OpusTags sudah disusun manual sesuai spesifikasi. Opus tetap
+disimpan sebagai **kode riset**, tetapi bukan satu-satunya jalur.
+
+| Aspek | Nilai fallback PCM |
+| --- | --- |
+| Penanda payload | `17` (`OsdaVoice.PCM`) |
+| Format | PCM 16-bit signed, mono, 16000 Hz (tanpa kompresi) |
+| Frame | 320 sampel = **640 byte** = 20 ms |
+| Laju data | **~32 kB/s** (640 byte × 50 frame/detik), belum termasuk header envelope |
+| Codec | Tidak ada `MediaCodec` — `AudioRecord` → envelope → `AudioTrack` |
+| Jitter buffer | `jitterPcm` terpisah dari buffer Opus |
+
+Perubahan implementasi:
+
+1. `loopTangkap` mengirim `OsdaVoice.framePcm(pcm)` tiap frame dan mencatat
+   **sekali**: `Mode PCM aktif (640 byte/frame, 32 kB/s)`. Konstanta
+   `KIRIM_OPUS_JUGA = false` membuat encoder Opus tidak dipakai pada jalur PTT;
+   bila diubah menjadi `true`, PCM tetap dikirim lebih dulu.
+2. `enqueueVoicePacket` memisah penanda `17` ke `jitterPcm` dan penanda `16`
+   ke buffer Opus, sehingga nomor urut dan PLC tidak saling mengganggu.
+3. `loopPutar` menulis frame PCM **langsung ke AudioTrack** sebelum masuk ke
+   logika decoder. Bila jalur Opus tidak sehat, hanya jalur Opus yang dimatikan;
+   PCM tetap diputar.
+4. Tombol **Uji PCM Lokal** merekam 50 frame, memutarnya kembali tanpa
+   MediaCodec, dan menulis `Uji PCM lokal SELESAI: 50 frame → 32000 byte ditulis`.
+   Ini uji yang paling mungkin membuktikan jalur audio di HP.
+
+**Ini adalah POC, bukan produk final.** PCM tidak dikompresi (~32 kB/s), belum
+enkripsi, dan memakai jalur reliable Nearby. Belum ada angka latency nyata.
+Build ini **belum diuji owner**, jadi tidak ada klaim suara terdengar.
 
 ---
 
