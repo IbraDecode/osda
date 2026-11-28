@@ -134,6 +134,9 @@ class OsdaAudioEngine(
     @Volatile
     private var dekodeGagal = 0L
 
+    /** Supaya error decoder (misalnya released state) hanya dicatat sekali. */
+    private var decoderRusakDicatat = false
+
     private var utasTangkap: Thread? = null
     private var utasPutar: Thread? = null
 
@@ -174,6 +177,7 @@ class OsdaAudioEngine(
         utasPutar?.join(300)
         utasPutar = null
         jitter.clear()
+        decoderRusakDicatat = false
         synchronized(kunciCsd) {
             csd0 = null
             csd1 = null
@@ -362,6 +366,7 @@ class OsdaAudioEngine(
         val mulaiMs = System.currentTimeMillis()
         var tungguDicatat = 0
         var gagalBuatDecoder = 0
+        decoderRusakDicatat = false
         try {
             val audioTrack = buatAudioTrack()
             track = audioTrack
@@ -372,9 +377,11 @@ class OsdaAudioEngine(
             while (berjalan) {
                 val (c0, c1) = synchronized(kunciCsd) { csd0 to csd1 }
 
-                // Decoder dibuat ulang bila csd berubah (misalnya sesi PTT baru).
-                val butuhDecoderBaru = codec == null ||
-                    (konfigurasiDiterima && !sama(csdDigunakan, c0))
+                // PENTING (perbaikan released state): decoder dibuat TEPAT SEKALI.
+                // csd0 bisa berubah tiap PTT (INFO_OUTPUT_FORMAT_CHANGED), tetapi
+                // decoder TIDAK boleh dibuat ulang/di-release selama berjalan == true.
+                // csdDigunakan hanya disimpan untuk log, bukan untuk membandingkan.
+                val butuhDecoderBaru = codec == null
 
                 if (butuhDecoderBaru) {
                     if (!konfigurasiDiterima) {
@@ -392,14 +399,12 @@ class OsdaAudioEngine(
                         onLog("Fallback: decoder dibuat tanpa csd0 karena audio sudah tiba.")
                     }
 
-                    diamkan { codec?.stop() }
-                    codec?.release()
-                    codec = null
                     try {
                         val baru = buatDecoder(c0, c1)
                         codec = baru
                         csdDigunakan = c0?.copyOf()
                         onLog("Decoder Opus siap, csd0=${if (c0 != null) "ada (${c0.size} byte)" else "tiada"}")
+                        onLog("csd saat configure: ${csdDigunakan?.size ?: 0} byte (decoder tidak dibuat ulang)")
                     } catch (e: Throwable) {
                         dekodeGagal++
                         if (++gagalBuatDecoder % 5 == 1) {
@@ -418,8 +423,7 @@ class OsdaAudioEngine(
                     val indeks = try {
                         aktif.dequeueInputBuffer(20_000L)
                     } catch (e: Exception) {
-                        dekodeGagal++
-                        onLog("dequeueInputBuffer gagal: ${e.javaClass.simpleName}: ${e.message}")
+                        catatKesalahanDecoder("dequeueInputBuffer", e)
                         -1
                     }
                     val buffer = if (indeks >= 0) {
@@ -444,8 +448,7 @@ class OsdaAudioEngine(
                             frameMasukDecoder++
                             if (frameMasukDecoder % 50L == 0L) onLog(statistikDekode())
                         } catch (e: Exception) {
-                            dekodeGagal++
-                            onLog("queueInputBuffer gagal: ${e.javaClass.simpleName}: ${e.message}")
+                            catatKesalahanDecoder("queueInputBuffer", e)
                         }
                     }
                 } else if (plcBerturut < PLC_MAKSIMAL_FRAME) {
@@ -456,16 +459,23 @@ class OsdaAudioEngine(
                     // Batas PLC tercapai: jangan menulis apa pun sampai audio kembali.
                     Thread.sleep(FRAME_MS.toLong())
                 }
-                drainDecoder(aktif, info, audioTrack)
+                // drainDecoder mengembalikan false bila decoder tidak sehat.
+                // Hentikan loop dengan aman; finally melepas decoder tepat sekali.
+                if (!drainDecoder(aktif, info, audioTrack)) {
+                    onLog("Loop playback dihentikan: decoder tidak sehat. ${statistikDekode()}")
+                    break
+                }
             }
             onLog("Putar audio dihentikan. ${statistikDekode()}")
         } catch (e: Throwable) {
             onLog("Audio putar gagal: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
+            // Pelepasan terjadi tepat sekali di sini; tidak ada thread lain yang
+            // memegang referensi `codec` selain thread playback ini.
             diamkan { codec?.stop() }
-            codec?.release()
+            diamkan { codec?.release() }
             diamkan { track?.stop() }
-            track?.release()
+            diamkan { track?.release() }
         }
     }
 
@@ -540,9 +550,6 @@ class OsdaAudioEngine(
         }
     }
 
-    private fun sama(a: ByteArray?, b: ByteArray?): Boolean =
-        if (a == null || b == null) a === b else a.contentEquals(b)
-
     private fun tulisDiam(track: AudioTrack) {
         val diam = ByteArray(PCM_BYTES_PER_FRAME)
         val ditulis = try {
@@ -558,38 +565,66 @@ class OsdaAudioEngine(
         }
     }
 
-    private fun drainDecoder(codec: MediaCodec, info: MediaCodec.BufferInfo, track: AudioTrack) {
+    /**
+     * Menguras output decoder ke AudioTrack.
+     * `true` = masih sehat; `false` = decoder bermasalah (misalnya released state)
+     * dan loopPutar harus berhenti. Error dicatat sekali saja, tidak tiap frame.
+     */
+    private fun drainDecoder(
+        codec: MediaCodec,
+        info: MediaCodec.BufferInfo,
+        track: AudioTrack
+    ): Boolean {
         while (true) {
             val indeks = try {
                 codec.dequeueOutputBuffer(info, 2_000L)
             } catch (e: Exception) {
-                dekodeGagal++
-                onLog("dequeueOutputBuffer gagal: ${e.javaClass.simpleName}: ${e.message}")
-                return
+                catatKesalahanDecoder("dequeueOutputBuffer", e)
+                return false
             }
             when (indeks) {
-                MediaCodec.INFO_TRY_AGAIN_LATER -> return
+                MediaCodec.INFO_TRY_AGAIN_LATER -> return true
                 MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> Unit
                 else -> {
                     if (indeks < 0) continue // INFO_OUTPUT_BUFFERS_CHANGED dan sejenisnya
-                    val buffer = codec.getOutputBuffer(indeks)
-                    if (buffer != null && info.size > 0) {
-                        val pcm = ByteArray(info.size)
-                        buffer.clear()
-                        buffer.position(info.offset)
-                        buffer.limit(info.offset + info.size)
-                        buffer.get(pcm)
-                        val ditulis = track.write(pcm, 0, pcm.size)
-                        if (ditulis < 0) {
-                            dekodeGagal++
-                            onLog("AudioTrack.write (PCM) gagal: $ditulis")
-                        } else {
-                            pcmDitulis++
+                    try {
+                        val buffer = codec.getOutputBuffer(indeks)
+                        if (buffer != null && info.size > 0) {
+                            val pcm = ByteArray(info.size)
+                            buffer.clear()
+                            buffer.position(info.offset)
+                            buffer.limit(info.offset + info.size)
+                            buffer.get(pcm)
+                            val ditulis = track.write(pcm, 0, pcm.size)
+                            if (ditulis < 0) {
+                                dekodeGagal++
+                                if (!decoderRusakDicatat) {
+                                    decoderRusakDicatat = true
+                                    onLog("AudioTrack.write (PCM) gagal: $ditulis (dicatat sekali)")
+                                }
+                            } else {
+                                pcmDitulis++
+                            }
                         }
+                        codec.releaseOutputBuffer(indeks, false)
+                    } catch (e: Exception) {
+                        catatKesalahanDecoder("getOutputBuffer/releaseOutputBuffer", e)
+                        return false
                     }
-                    codec.releaseOutputBuffer(indeks, false)
                 }
             }
+        }
+    }
+
+    /** Catat kegagalan decoder sekali saja; counter tetap bertambah tiap kejadian. */
+    private fun catatKesalahanDecoder(lokasi: String, e: Exception) {
+        dekodeGagal++
+        if (!decoderRusakDicatat) {
+            decoderRusakDicatat = true
+            onLog(
+                "Decoder $lokasi gagal (dicatat sekali): " +
+                    "${e.javaClass.simpleName}: ${e.message}"
+            )
         }
     }
 

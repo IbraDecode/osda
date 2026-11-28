@@ -12,7 +12,7 @@ Laboratorium ini memvalidasi teknologi **sebelum** diintegrasikan ke OSDA Radio.
 | 02 | Device discovery | Diimplementasikan (advertising + discovery Nearby) | **BERHASIL** — peer ditemukan di 2 Android (2026-11-28) |
 | 03 | Koneksi P2P | Diimplementasikan (request → accept → status) | **BERHASIL** — koneksi terbentuk lewat Wi-Fi |
 | 04 | Transfer data | Diimplementasikan (envelope OSP sementara) | **BERHASIL TANPA INTERNET** — pesan `halo offline` diterima dalam Mode Pesawat |
-| 05 | Pipeline audio Opus (capture → encode → jitter → decode → playback) | Diimplementasikan + build diagnostik (`osda-lab-audio-2`) | **SUARA TIDAK TERDENGAR** pada `osda-lab-audio-1` (2026-11-28); paket audio masuk tetapi frame dibuang |
+| 05 | Pipeline audio Opus (capture → encode → jitter → decode → playback) | Diimplementasikan + build diagnostik (`osda-lab-audio-diag-2`) | **SUARA TIDAK TERDENGAR** pada `osda-lab-audio-1` (2026-11-28); `diag-1` memunculkan error `Released state` berulang; `diag-2` belum dikonfirmasi di HP |
 | 06 | Push-to-talk (PTT) + floor control lokal | Diimplementasikan (tombol "TEKAN UNTUK BICARA") | PTT diuji owner: sinyal masuk, tetapi **suara tidak terdengar**; floor control lintas perangkat belum ada |
 | 07–10 | Keamanan, grup, relay, stabilitas | Belum ada di laboratorium ini | Belum dimulai |
 
@@ -24,6 +24,13 @@ Laboratorium ini memvalidasi teknologi **sebelum** diintegrasikan ke OSDA Radio.
 > tetapi **suara tidak terdengar sama sekali**. Counter `buang` terus bertambah.
 > Artinya transport dan envelope berfungsi; yang belum terbukti adalah decoder/
 > playback. `osda-lab-audio-2` adalah build diagnostik untuk mencari tahu kenapa.
+>
+> **Hasil `osda-lab-audio-diag-1` (OPPO A60 CPH2631):** log UI berulang kali
+> menampilkan `dequeueOutputBuffer gagal: IllegalStateException: Invalid to call at
+> Released state; only valid in executing state`. Decoder ternyata dibuat ulang
+> setiap KONFIG tiba, sehingga ada akses ke codec yang sudah dilepas. Build
+> `diag-2` membuat decoder tepat sekali dan mencatat error hanya sekali.
+> **Belum ada konfirmasi suara terdengar setelah perbaikan ini.**
 
 ---
 
@@ -116,21 +123,21 @@ Perintah dijalankan dari `/root/osda/apps/osda_lab/android` dengan `JAVA_HOME`, 
 | 4 | `./gradlew :app:testDebugUnitTest --no-daemon` | `> Task :app:testDebugUnitTest` lalu `BUILD SUCCESSFUL in 15s`; XML: `tests="7" skipped="0" failures="0" errors="0"` | 0 |
 | 5 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug` lalu `BUILD SUCCESSFUL in 36s`; APK: `app/build/outputs/apk/debug/app-debug.apk` (2,8 MB) | 0 |
 
-### Verifikasi build diagnostik `osda-lab-audio-2` (2026-11-28)
+### Verifikasi build diagnostik `osda-lab-audio-diag-2` (2026-11-28)
 
 Perintah dijalankan dari `/root/osda/apps/osda_lab/android` dengan
 `JAVA_HOME`, `ANDROID_HOME`, dan `ANDROID_SDK_ROOT` seperti di atas.
 
 | # | Perintah | Hasil asli | Exit code |
 | --- | --- | --- | --- |
-| 1 | `./gradlew :app:testDebugUnitTest --no-daemon` | `> Task :app:testDebugUnitTest`, `BUILD SUCCESSFUL in 19s`, `24 actionable tasks: 5 executed, 19 up-to-date`. XML: `OsdaAudioTest tests="7" skipped="0" failures="0" errors="0"` dan `OsdaEnvelopeTest tests="7" skipped="0" failures="0" errors="0"` → **14 test, 0 gagal, 0 error** | 0 |
-| 2 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug`, `BUILD SUCCESSFUL in 12s`, `34 actionable tasks: 3 executed, 31 up-to-date` | 0 |
+| 1 | `./gradlew :app:testDebugUnitTest --no-daemon` | `> Task :app:testDebugUnitTest`, `BUILD SUCCESSFUL in 20s`, `24 actionable tasks: 4 executed, 20 up-to-date`. XML: `OsdaAudioTest tests="7" skipped="0" failures="0" errors="0"` dan `OsdaEnvelopeTest tests="7" skipped="0" failures="0" errors="0"` → **14 test, 0 gagal, 0 error** | 0 |
+| 2 | `./gradlew :app:assembleDebug --no-daemon` | `> Task :app:assembleDebug`, `BUILD SUCCESSFUL in 13s`, `34 actionable tasks: 3 executed, 31 up-to-date` | 0 |
 
 APK hasil verifikasi: `app/build/outputs/apk/debug/app-debug.apk`
 
 ```text
-Ukuran: 3002702 byte (~2,9 MB)
-SHA-256: 987d86daaeaf2590c27fee7b544d62c7b490acfab5c7d8a2420ca2c80595dd66
+Ukuran: 3002819 byte (~2,9 MB)
+SHA-256: 0260a7bf48ddcd4314e32b513c57fff580c006a98ea8a3686d0b2707a5ad4799
 ```
 
 Satu error kompilasi terjadi selama iterasi (`Function invocation 'statistikDekode()'
@@ -138,8 +145,9 @@ expected` pada interpolation string) dan sudah diperbaiki menjadi
 `${statistikDekode()}`. Peringatan build yang tersisa hanya peringatan plugin Kotlin
 AGP 9; referensi `INFO_OUTPUT_BUFFERS_CHANGED` yang deprecated sudah dihapus.
 
-Ini **hanya** membuktikan kompilasi dan 14 unit test JVM. Build diagnostik ini
-**belum dicoba di HP**, jadi tidak ada klaim suara sudah terdengar.
+Ini **hanya** membuktikan kompilasi dan 14 unit test JVM. Perbaikan `released state`
+pada build ini **belum dikonfirmasi di HP**, jadi tidak ada klaim suara sudah
+terdengar maupun error berulang sudah hilang di perangkat.
 
 **Verifikasi independen (QA):** perintah `./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon` dijalankan ulang oleh QA Agent menghasilkan `BUILD SUCCESSFUL in 9s`, `7 tests / 0 failures / 0 errors`, dan APK 2,8 MB. GitHub Actions `OSDA LAB — Unit Test & Build APK` juga **sukses** pada commit `0526fe1` (run `46078697054`). Ini hanya membuktikan kompilasi dan unit test JVM, **bukan** pengujian perangkat.
 
@@ -358,6 +366,17 @@ Build ini **hanya diagnostik**. Perubahan utama:
    PCM (kemungkinan csd/format Opus bermasalah).
 4. `AudioTrack` kini memakai `MODE_STREAM`, `setVolume(1f)`, `play()`, dan
    state/playState-nya ditulis ke layar.
+5. **Perbaikan `released state` (build `osda-lab-audio-diag-2`):** hasil uji
+   `osda-lab-audio-diag-1` di OPPO A60 menunjukkan pengulangan
+   `dequeueOutputBuffer gagal: IllegalStateException: Invalid to call at Released state`.
+   Penyebabnya: decoder dibuat ulang setiap kali `csd0` berubah (KONFIG dikirim
+   ulang tiap PTT), sehingga ada akses ke codec yang sudah di-`release`.
+   Sekarang decoder dibuat **tepat sekali** dan tidak pernah dibuat ulang atau
+   di-release selama playback berjalan, walaupun `csd0` berubah; `csdDigunakan`
+   hanya dipakai untuk log. Bila decoder tidak sehat, `drainDecoder` mengembalikan
+   sinyal `false`, loop playback berhenti aman, dan error dicatat **sekali**
+   (`Decoder ... gagal (dicatat sekali): ...`) — tidak lagi membanjiri layar.
+   Perbaikan ini **sudah dicoba dibangun, tetapi BELUM dikonfirmasi terdengar di HP**.
 
 #### Langkah uji yang diminta owner
 
